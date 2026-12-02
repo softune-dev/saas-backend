@@ -105,7 +105,7 @@ def test_a_dict_detail_becomes_its_message_never_a_python_dict():
     assert "{" not in mcp_server._error_result({"code": "x", "message": "Nope."})["error"]
 
 
-# --- Free: setup has its own doors, then the ordinary AI with 10 a day -----------
+# --- Free: setup has its own doors, then the ordinary AI with 5 a day -----------
 
 async def test_free_signup_doors_then_the_ordinary_ai(account_factory, monkeypatch):
     account = await account_factory("free")
@@ -169,7 +169,7 @@ async def test_free_signup_doors_then_the_ordinary_ai(account_factory, monkeypat
     assert chat.status_code == 200, chat.text
     assert seen["plans"][-1] == ("free", False)
     usage = (await account.get("/ai/usage")).json()
-    assert usage["limit"] == 10
+    assert usage["limit"] == 5
     # The dashboard counts down to this: the next midnight on the server's clock.
     resets = datetime.fromisoformat(usage["resets_at"])
     assert timedelta(0) < resets - datetime.now(UTC) <= timedelta(hours=24)
