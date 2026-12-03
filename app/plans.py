@@ -48,12 +48,13 @@ _GB = 1024 * _MB
 # Plans are cumulative: each paid tier is the one below it plus a few more.
 _STARTER_FEATURES = frozenset(
     {
-        # Every paid plan has the same payment gateways; Free has none.
+        # Every paid plan has the same payment gateways and the same couriers; Free has none of the
+        # gateways and only Steadfast.
         "gateways", "customers", "pos", "seo", "fraud", "domain", "ai", "chatgpt",
-        "theme_switch", "ecourier", "full_analytics", "no_badge",
+        "theme_switch", "ecourier", "all_couriers", "full_analytics", "no_badge",
     }
 )
-_GROWTH_FEATURES = _STARTER_FEATURES | {"all_couriers", "dropship"}
+_GROWTH_FEATURES = _STARTER_FEATURES | {"dropship"}
 
 PLANS: dict[str, Plan] = {
     p.key: p
@@ -61,14 +62,14 @@ PLANS: dict[str, Plan] = {
         # Free has the AI itself (5 requests a day, on the same daily cap as the
         # paid plans). ChatGPT and the locked features stay paid.
         Plan("free", "Free", 0, 10, 100 * _MB, 50, 1, 5, None, frozenset({"ai"})),
-        Plan("starter", "Starter", 49_900, 50, 500 * _MB, None, 1, 30, None, _STARTER_FEATURES),
+        Plan("starter", "Starter", 49_900, 100, 1 * _GB, None, 1, 30, None, _STARTER_FEATURES),
         Plan("growth", "Growth", 149_900, 500, 2 * _GB, None, 1, 100, None, _GROWTH_FEATURES),
         Plan("business", "Business", 399_900, None, 3 * _GB, None, 2, 150, None, _GROWTH_FEATURES),
         # A trial previews Starter exactly, so it must not preview a feature
         # Starter doesn't give: it keeps theme switching locked as it always
         # did, with Starter's other limits and the old 15 AI requests a day.
         Plan(
-            "trial", "Trial", 0, 50, 500 * _MB, None, 1, 15, None,
+            "trial", "Trial", 0, 100, 1 * _GB, None, 1, 15, None,
             _STARTER_FEATURES - {"theme_switch"},
         ),
         # The shared read-only demo account: everything unlocked.

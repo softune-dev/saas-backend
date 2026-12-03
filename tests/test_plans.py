@@ -24,17 +24,17 @@ GB = 1024 * MB
 
 STARTER_FEATURES = {"gateways", 
     "customers", "pos", "seo", "fraud", "domain", "ai", "chatgpt",
-    "theme_switch", "ecourier", "full_analytics", "no_badge",
+    "theme_switch", "ecourier", "all_couriers", "full_analytics", "no_badge",
 }
-GROWTH_FEATURES = STARTER_FEATURES | {"all_couriers", "dropship"}
+GROWTH_FEATURES = STARTER_FEATURES | {"dropship"}
 
 # key: (products, storage, orders, stores, ai/day, events, price)
 LIMITS = {
     "free": (10, 100 * MB, 50, 1, 5, None, 0),
-    "starter": (50, 500 * MB, None, 1, 30, None, 49_900),
+    "starter": (100, 1 * GB, None, 1, 30, None, 49_900),
     "growth": (500, 2 * GB, None, 1, 100, None, 149_900),
     "business": (None, 3 * GB, None, 2, 150, None, 399_900),
-    "trial": (50, 500 * MB, None, 1, 15, None, 0),
+    "trial": (100, 1 * GB, None, 1, 15, None, 0),
     "demo": (50, 800 * MB, None, 1, 50, None, 0),
 }
 FEATURE_SETS = {
@@ -80,7 +80,7 @@ def test_unknown_or_missing_plan_falls_to_free():
 def test_needed_plan_is_the_cheapest_paid_plan_with_the_feature():
     assert plans.needed_plan("domain") == "starter"
     assert plans.needed_plan("gateways") == "starter"
-    assert plans.needed_plan("all_couriers") == "growth"
+    assert plans.needed_plan("all_couriers") == "starter"
     assert plans.needed_plan("dropship") == "growth"
 
 
@@ -199,19 +199,8 @@ def test_gateways_locked_on_free_but_cash_and_manual_open():
         plans.ensure_payment_provider_allowed("free", provider)
 
 
-@pytest.mark.parametrize("key", ["starter", "trial"])
-def test_couriers_below_growth(key):
-    plans.ensure_courier_allowed(key, "steadfast")  # always allowed
-    for provider in ("pathao", "redx", "paperfly"):
-        with pytest.raises(HTTPException) as exc:
-            plans.ensure_courier_allowed(key, provider)
-        assert isinstance(exc.value.detail, str)
-        assert "Upgrade to connect more couriers" in exc.value.detail
-    plans.ensure_courier_allowed(key, "ecourier")
-
-
-@pytest.mark.parametrize("key", ["growth", "business", "demo"])
-def test_all_couriers_on_growth_and_up(key):
+@pytest.mark.parametrize("key", ["starter", "trial", "growth", "business", "demo"])
+def test_every_paid_plan_has_every_courier(key):
     for provider in ("steadfast", "ecourier", "pathao", "redx", "paperfly"):
         plans.ensure_courier_allowed(key, provider)
 
@@ -229,7 +218,7 @@ def test_require_feature_rejects_an_unknown_feature_at_decoration_time():
 def _gated_app() -> FastAPI:
     gate_app = FastAPI()
 
-    @gate_app.get("/gateways", dependencies=[Depends(plan_gate.require_feature("all_couriers"))])
+    @gate_app.get("/gateways", dependencies=[Depends(plan_gate.require_feature("dropship"))])
     async def gateways() -> dict:
         return {"ok": True}
 
@@ -265,7 +254,7 @@ async def test_ensure_uses_the_live_plan(account_factory):
     async with SessionLocal() as db:
         await plan_gate.ensure(db, tid, "seo")  # starter has it
         with pytest.raises(HTTPException) as exc:
-            await plan_gate.ensure(db, tid, "all_couriers")
+            await plan_gate.ensure(db, tid, "dropship")
     assert exc.value.detail["code"] == "plan_locked"
     assert exc.value.detail["needed_plan"] == "growth"
 
@@ -297,7 +286,7 @@ async def test_require_feature_lets_a_plan_that_has_it_through(account_factory):
     [
         (plans.ensure_payment_provider_allowed, "bkash", "gateways", "starter"),
         (plans.ensure_courier_allowed, "ecourier", "ecourier", "starter"),
-        (plans.ensure_courier_allowed, "pathao", "all_couriers", "growth"),
+        (plans.ensure_courier_allowed, "pathao", "all_couriers", "starter"),
     ],
 )
 def test_free_gets_the_structured_lock_for_gateways_and_couriers(check, provider, feature, needed):
