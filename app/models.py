@@ -204,6 +204,12 @@ class User(Base, TimestampMixin):
     last_login_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Set when the owner typed the SMS code at sign-up (migrations/091). NULL
+    # means "never proved it": every account that signed up before the SMS
+    # step, plus any sign-up while SMS was switched off.
+    phone_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Device-remembered login 2FA — see migrations/044. Hashed, short-lived,
     # attempt-capped, same instinct as the trial signup OTP in app/api/trial.py.
     login_otp_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
