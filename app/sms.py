@@ -5,8 +5,9 @@ sign-up, so one person cannot open Free store after Free store on numbers they
 do not have. The email code proves the inbox, this proves the SIM.
 
 OTP WORDING IS FIXED: BulkSMSBD's dashboard says OTPs must follow
-"Your {Brand} OTP is XXXX". Anything else risks being blocked, so the message
-below carries no other text and no link.
+"Your {Brand} OTP is XXXX". The message keeps that opening exactly and adds only
+the expiry and a do-not-share line. Keep it plain English, under 160 characters
+(Bangla would switch to Unicode: 70 per SMS, so the cost doubles), and no link.
 
 Unlike the cache and queue helpers, a failure here is NOT swallowed. A user
 waiting for a code needs to be told it did not go out; the caller turns
@@ -49,7 +50,10 @@ async def send_otp(local_phone: str, code: str) -> None:
         "type": "text",
         "number": provider_number(local_phone),
         "senderid": settings.sms_sender_id,
-        "message": f"Your SoftuneBD OTP is {code}",
+        "message": (
+            f"Your SoftuneBD OTP is {code}. Valid for 10 minutes. "
+            "Do not share this code with anyone."
+        ),
     }
     try:
         async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:

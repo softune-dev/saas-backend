@@ -56,7 +56,13 @@ async def test_a_successful_send_uses_https_and_the_fixed_wording(monkeypatch, c
     await sms.send_otp("01712345678", "123456")
 
     assert sent["url"].startswith("https://")
-    assert sent["data"]["message"] == "Your SoftuneBD OTP is 123456"
+    msg = sent["data"]["message"]
+    assert msg == (
+        "Your SoftuneBD OTP is 123456. Valid for 10 minutes. "
+        "Do not share this code with anyone."
+    )
+    # One plain-ASCII SMS segment: longer or non-ASCII text multiplies the cost.
+    assert len(msg) <= 160 and msg.isascii()
     assert sent["data"]["number"] == "8801712345678"
     assert sent["data"]["senderid"] == "8809612345678"
 
