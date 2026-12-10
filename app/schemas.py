@@ -1535,6 +1535,10 @@ class TrialStartIn(BaseModel):
 class TrialSignupTokenOut(BaseModel):
     signup_token: str
     email_verified: bool
+    # Only filled in by /trial/details: whether the wizard must now show the SMS
+    # code step, and whether this number was already proved (same number kept).
+    phone_code_required: bool = False
+    phone_verified: bool = False
 
 
 class TrialResendOtpIn(BaseModel):
@@ -1542,6 +1546,11 @@ class TrialResendOtpIn(BaseModel):
 
 
 class TrialVerifyOtpIn(BaseModel):
+    signup_token: str
+    otp: str = Field(min_length=6, max_length=6)
+
+
+class TrialPhoneVerifyIn(BaseModel):
     signup_token: str
     otp: str = Field(min_length=6, max_length=6)
 
@@ -1673,6 +1682,8 @@ class TrialStatusOut(BaseModel):
     email: str
     full_name: str | None
     email_verified: bool
+    phone_code_required: bool = False
+    phone_verified: bool = False
     shop_name: str | None
     phone: str | None
     tagline: str | None

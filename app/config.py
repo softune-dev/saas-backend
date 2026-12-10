@@ -145,6 +145,16 @@ class Settings(BaseSettings):
     whatsapp_phone_number_id: str = ""
     whatsapp_access_token: str = ""
 
+    # --- SMS one-time codes (BulkSMSBD) ---
+    # Proves a new merchant holds the mobile number they signed up with (see
+    # app/sms.py). Blank-able like every key above, and blank means the phone
+    # step is skipped entirely, so the API can ship before the provider has
+    # approved the account. sms_sender_id is the number BulkSMSBD assigns to
+    # the account (you cannot choose your own); the key never leaves the server.
+    sms_api_key: str = ""
+    sms_sender_id: str = ""
+    sms_api_url: str = "https://bulksmsbd.net/api/smsapi"
+
     # --- reCAPTCHA (login, checkout, contact form) ---
     # Same blank-able convention: unset locally, verification just skips
     # (see app/recaptcha.py) instead of failing every request until it's set.

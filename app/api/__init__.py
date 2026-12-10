@@ -42,6 +42,7 @@ from app.api import (
     superadmin_plans,
     superadmin_storage,
     trial,
+    trial_phone,
 )
 from app.security import block_demo_writes
 
@@ -116,3 +117,4 @@ api_router.include_router(superadmin_storage.router)
 # signup for block_demo_writes (which resolves CurrentUser) to even check.
 # See app/api/trial.py's module docstring.
 api_router.include_router(trial.router)
+api_router.include_router(trial_phone.router)

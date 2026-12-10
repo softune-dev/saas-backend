@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cache, crud, free_signup, google_auth, mailer, queue, recaptcha, social_links
+from app import cache, crud, free_signup, google_auth, mailer, queue, recaptcha, sms, social_links
 from app.config import settings
 from app.db import get_db
 from app.models import Site, SitePage, Tenant, User
@@ -173,6 +173,8 @@ async def status_(signup_token: str) -> dict:
         "email": pending["email"],
         "full_name": pending.get("full_name"),
         "email_verified": pending["email_verified"],
+        "phone_code_required": sms.enabled(),
+        "phone_verified": bool(pending.get("phone_verified")),
         "shop_name": pending.get("shop_name"),
         "phone": pending.get("phone"),
         "tagline": pending.get("tagline"),
@@ -239,6 +241,12 @@ async def update_details(payload: TrialDetailsIn, db: DB) -> dict:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Verify your email first.")
     await free_signup.ensure_phone_available(db, payload.phone)
 
+    # A code only vouches for the number it was sent to. Typing a different one
+    # here must not inherit the old verification.
+    if payload.phone != pending.get("phone"):
+        for key in ("phone_verified", "phone_otp_hash", "phone_otp_expires_at", "phone_otp_attempts"):
+            pending.pop(key, None)
+
     pending["shop_name"] = payload.shop_name
     pending["phone"] = payload.phone
     pending["tagline"] = payload.tagline
@@ -246,7 +254,12 @@ async def update_details(payload: TrialDetailsIn, db: DB) -> dict:
     for field in _PROFILE_FIELDS:
         pending[field] = (getattr(payload, field) or "").strip() or None
     await _save_pending(payload.signup_token, pending)
-    return {"signup_token": payload.signup_token, "email_verified": True}
+    return {
+        "signup_token": payload.signup_token,
+        "email_verified": True,
+        "phone_code_required": sms.enabled(),
+        "phone_verified": bool(pending.get("phone_verified")),
+    }
 
 
 @router.post(
@@ -261,6 +274,12 @@ async def complete(payload: TrialCompleteIn, db: DB) -> dict:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Shop details are required first.")
     if not pending.get("phone"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Please add your mobile number first.")
+
+    # Before the phone lock below, so an unverified request never takes it.
+    # Off (blank SMS settings) means the step does not exist yet: sign-up is
+    # exactly what it was, which is also how local dev and the tests run.
+    if sms.enabled() and not pending.get("phone_verified"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Please verify your mobile number first.")
 
     # Unique subdomain from the shop name — same increment-on-collision
     # pattern crud.create_tenant_owner_and_site already uses for the
@@ -367,6 +386,8 @@ async def complete(payload: TrialCompleteIn, db: DB) -> dict:
     # plain value, not func.now(): a SQL expression would expire the attribute
     # and need a refresh before anything reads it.
     user.last_login_at = datetime.now(UTC)
+    if pending.get("phone_verified"):
+        user.phone_verified_at = datetime.now(UTC)
     await db.commit()
 
     await cache.invalidate_site(site.subdomain, site.custom_domain)
