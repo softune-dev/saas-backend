@@ -155,6 +155,15 @@ class Settings(BaseSettings):
     sms_sender_id: str = ""
     sms_api_url: str = "https://bulksmsbd.net/api/smsapi"
 
+    # --- Web analytics (self-hosted Umami, read by the superadmin page) ---
+    # The API logs in as a dedicated read-only Umami user and keeps the token in
+    # memory (app/umami.py). Blank-able like every key above: blank means the
+    # superadmin Web analytics page shows "not connected" instead of erroring.
+    # umami_url is the public address, e.g. https://analytics.softunebd.com.
+    umami_url: str = ""
+    umami_username: str = ""
+    umami_password: str = ""
+
     # --- reCAPTCHA (login, checkout, contact form) ---
     # Same blank-able convention: unset locally, verification just skips
     # (see app/recaptcha.py) instead of failing every request until it's set.

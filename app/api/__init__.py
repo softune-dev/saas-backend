@@ -41,6 +41,7 @@ from app.api import (
     superadmin_overview,
     superadmin_plans,
     superadmin_storage,
+    superadmin_web_analytics,
     trial,
     trial_phone,
 )
@@ -112,6 +113,7 @@ api_router.include_router(superadmin_marketing.router)
 api_router.include_router(superadmin_overview.router)
 api_router.include_router(superadmin_plans.router)
 api_router.include_router(superadmin_storage.router)
+api_router.include_router(superadmin_web_analytics.router)
 # NOT gated by _demo_guard — trial signup has no tenant/site at all until
 # POST /trial/complete creates one, and there's no bearer token during
 # signup for block_demo_writes (which resolves CurrentUser) to even check.
