@@ -393,7 +393,6 @@ async def complete(payload: TrialCompleteIn, db: DB) -> dict:
     await cache.invalidate_site(site.subdomain, site.custom_domain)
     await queue.publish(queue.JOB_REVALIDATE_SITE, {"site_id": str(site.id), "paths": ["/"]})
     await queue.publish(queue.JOB_GENERATE_SITEMAP, {"site_id": str(site.id)})
-    await queue.publish(queue.JOB_ATTACH_DOMAIN, {"site_id": str(site.id)})
     await queue.publish(queue.JOB_CAPTURE_SCREENSHOT, {"site_id": str(site.id)})
 
     await cache.drop(_redis_key(payload.signup_token))

@@ -358,7 +358,6 @@ async def test_a_custom_domain_is_released_after_the_grace_period_and_asked_for_
         await plan_lapse.restore(tid)
         await db.execute(update(Site).where(Site.id == sid).values(pending_custom_domain=None))
         await db.commit()
-    assert (queue.JOB_ATTACH_DOMAIN, {"site_id": acct.site_id, "domain": domain}) in quiet
 
 
 # ---------------------------------------------------------------------------
@@ -443,34 +442,3 @@ async def test_an_admin_wrong_click_gives_away_nothing_and_takes_nothing(account
         latest = max(due, billing_actions.add_months(datetime.now(UTC), 1))
         assert abs((tenant.plan_renews_at - latest).total_seconds()) < 120
         assert tenant.plan_months == months
-
-
-async def test_a_domain_wanted_again_is_not_detached(account_factory, monkeypatch):
-    from app import vercel, worker
-
-    removed = []
-
-    async def remove(domain, project):
-        removed.append(domain)
-
-    monkeypatch.setattr(vercel, "remove_domain_from_project", remove)
-    mine = await account_factory("growth")
-    theirs = await account_factory("growth")
-    domain = f"t{uuid.uuid4().hex[:8]}.example.com"
-    job = {"site_id": mine.site_id, "domain": domain}
-    async with SessionLocal() as db:
-        await db.execute(update(Site).where(Site.id == uuid.UUID(mine.site_id)).values(pending_custom_domain=domain))
-        await db.commit()
-    await worker.handle_detach_domain(job)
-    assert removed == [], "asked for again on a plan that has domains"
-    async with SessionLocal() as db:
-        await db.execute(update(Tenant).where(Tenant.id == uuid.UUID(mine.tenant_id)).values(plan="free"))
-        await db.commit()
-    await worker.handle_detach_domain(job)
-    assert removed == [domain], "Free lets it go"
-    async with SessionLocal() as db:
-        await db.execute(update(Site).where(Site.id == uuid.UUID(mine.site_id)).values(pending_custom_domain=None))
-        await db.execute(update(Site).where(Site.id == uuid.UUID(theirs.site_id)).values(custom_domain=domain))
-        await db.commit()
-    await worker.handle_detach_domain(job)
-    assert removed == [domain], "another store uses it now"

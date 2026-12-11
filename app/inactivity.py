@@ -254,17 +254,12 @@ async def _delete(doomed: list[tuple[uuid.UUID, datetime, int]], now: datetime) 
 
 
 async def _clean_up(site: Site) -> None:
-    """What the database cascade cannot reach: cache, domains and media."""
+    """What the database cascade cannot reach: cache and media."""
     from fastapi.concurrency import run_in_threadpool
 
-    from app import cache, media, vercel
+    from app import cache, media
 
     await cache.invalidate_site(site.subdomain, site.custom_domain)
-    project_id = site.template.vercel_project_id if site.template else None
-    if project_id and site.template.framework == "nextjs":
-        await vercel.remove_domain_from_project(f"{site.subdomain}.{settings.site_base_domain}", project_id)
-        if site.custom_domain:
-            await vercel.remove_domain_from_project(site.custom_domain, project_id)
     await run_in_threadpool(media.delete_site_folder, site.subdomain)
 
 

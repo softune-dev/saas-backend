@@ -142,7 +142,6 @@ async def update_site(
 ) -> Site:
     site = await crud.get_scoped(db, Site, user.tenant_id, site_id)
     old_domain = site.custom_domain
-    old_pending = site.pending_custom_domain
 
     changes = payload.model_dump(exclude_unset=True)
     # theme_rev is the client's claim about which theme it edited, not a value
@@ -205,29 +204,9 @@ async def update_site(
 
     if site.status == "published":
         await queue.publish(queue.JOB_REVALIDATE_SITE, {"site_id": str(site.id)})
-        if site.pending_custom_domain and site.pending_custom_domain != old_pending:
-            # Attach the requested domain to the Vercel project now, so the
-            # merchant can point their DNS at it and it can connect. It is NOT
-            # this site's domain yet; that happens in app/domains.py.
-            await queue.publish(
-                queue.JOB_ATTACH_DOMAIN,
-                {"site_id": str(site.id), "domain": site.pending_custom_domain},
-            )
-    if old_pending and old_pending != site.pending_custom_domain and old_pending != site.custom_domain:
-        # A request that was replaced or cancelled: free it on Vercel.
-        await queue.publish(
-            queue.JOB_DETACH_DOMAIN, {"site_id": str(site.id), "domain": old_pending}
-        )
-    if old_domain and old_domain != site.custom_domain:
-        # The OLD custom domain is now unused — detach it from Vercel too,
-        # not just cleared from our own database, or it would silently
-        # keep serving this site's storefront forever. Not gated to
-        # "published": the domain may have been attached during an earlier
-        # published state that's since changed, and detaching an
-        # already-unattached domain is a harmless no-op anyway.
-        await queue.publish(
-            queue.JOB_DETACH_DOMAIN, {"site_id": str(site.id), "domain": old_domain}
-        )
+    # No attach/detach step for custom domains: our own edge (Caddy + router)
+    # serves any domain the backend knows about, so a request becomes live the
+    # moment DNS points at us and app/domains.py promotes it.
     return site
 
 
@@ -273,17 +252,8 @@ async def switch_theme(
     await cache.invalidate_dashboard(str(site.id))
 
     if site.status == "published":
-        # New deployment has never served this host before — get it a
-        # domain attachment and a fresh config fetch right away instead of
-        # waiting on the new template's own revalidate window.
-        await queue.publish(
-            queue.JOB_SWITCH_THEME_DOMAIN,
-            {
-                "site_id": str(site.id),
-                "old_project_id": old_template.vercel_project_id,
-                "new_project_id": new_template.vercel_project_id,
-            },
-        )
+        # The router picks the template per request, so nothing to re-point:
+        # just refresh the cached config on the new template right away.
         await queue.publish(
             queue.JOB_REVALIDATE_SITE, {"site_id": str(site.id), "paths": ["/"]}
         )
@@ -294,9 +264,8 @@ async def switch_theme(
 
 
 # Minimum gap between two publishes of the same site. Publishing kicks off a
-# real Vercel build (1-3 min), CDN propagation, and a screenshot job that
-# waits on both — publishing again mid-flight risks racing those against
-# each other (e.g. the screenshot job capturing whichever build happened to
+# cache refresh and a screenshot job that waits on it — publishing again
+# mid-flight risks racing those against each other (e.g. the screenshot job capturing whichever build happened to
 # finish last, not the one the merchant thinks they just published).
 _PUBLISH_COOLDOWN_SECONDS = 60
 
@@ -336,16 +305,6 @@ async def publish_site(site_id: uuid.UUID, user: CurrentUser, db: DB) -> Site:
         queue.JOB_REVALIDATE_SITE, {"site_id": str(site.id), "paths": ["/"]}
     )
     await queue.publish(queue.JOB_GENERATE_SITEMAP, {"site_id": str(site.id)})
-    # Idempotent (see app/vercel.py) — safe to fire on every publish, not
-    # just the first one, so a re-publish also self-heals a domain that
-    # somehow got detached.
-    await queue.publish(queue.JOB_ATTACH_DOMAIN, {"site_id": str(site.id)})
-    if site.pending_custom_domain:
-        # A domain still waiting to connect (the worker checks the plan).
-        await queue.publish(
-            queue.JOB_ATTACH_DOMAIN,
-            {"site_id": str(site.id), "domain": site.pending_custom_domain},
-        )
     # Refreshes the Themes page card's screenshot on every publish, not just
     # the first — the storefront looks different after every real edit.
     await queue.publish(queue.JOB_CAPTURE_SCREENSHOT, {"site_id": str(site.id)})

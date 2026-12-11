@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import func, select, update
 
-from app import basic_plan, cache, crud, edge_config, queue, recaptcha
+from app import basic_plan, cache, crud, queue, recaptcha
 from app.api import customers, fraud, manage, marketing
 from app.db import SessionLocal
 from app.models import Customer, Order, PageView, Site, Tenant
@@ -64,7 +64,6 @@ def _no_outside_services(monkeypatch: pytest.MonkeyPatch) -> None:
         return recaptcha.VerifyResult(ok=True)
 
     monkeypatch.setattr(queue, "publish", _nothing)
-    monkeypatch.setattr(edge_config, "sync_ip_blocks", _nothing)
     monkeypatch.setattr(recaptcha, "verify", _human)
 
 

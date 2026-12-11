@@ -14,7 +14,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from app import audit, billing_actions, cache, domains, marketing, queue, vercel, worker
+from app import audit, billing_actions, cache, domains, marketing, queue, worker
 from app import courier_crypto
 from app.api import superadmin
 from app.assistant import service as assistant_service
@@ -246,30 +246,6 @@ async def test_capi_job_sends_on_starter_but_not_on_free(account_factory, monkey
     assert len(await _capi_job(starter, monkeypatch)) == 1
     free = await account_factory("free")
     assert await _capi_job(free, monkeypatch) == []
-
-
-async def test_attach_domain_job_custom_domain_needs_the_domain_feature(account_factory, monkeypatch):
-    added: list[str] = []
-
-    async def fake_add(host, project_id):
-        added.append(host)
-        return True
-
-    monkeypatch.setattr(vercel, "add_domain_to_project", fake_add)
-    free = await account_factory("free")
-    async with SessionLocal() as db:
-        site = await db.get(Site, uuid.UUID(free.site_id))
-        site.pending_custom_domain = "shop.example.org"
-        await db.commit()
-        has_project = bool(site.template.vercel_project_id and site.template.framework == "nextjs")
-
-    await worker.handle_attach_domain({"site_id": free.site_id, "domain": "shop.example.org"})
-    assert added == []
-
-    # A fresh publish queues the job with no domain: that is the free store's
-    # own subdomain, which must still be attached (when its template has a project).
-    await worker.handle_attach_domain({"site_id": free.site_id})
-    assert added == ([f"{free.subdomain}.{worker.settings.site_base_domain}"] if has_project else [])
 
 
 async def test_pending_domain_sweep_skips_free_tenants(account_factory):

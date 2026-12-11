@@ -18,7 +18,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cache, crud, edge_check, edge_config, plans, queue
+from app import cache, crud, edge_check, plans, queue
 from app.config import settings
 from app.models import Site, Tenant
 
@@ -92,13 +92,8 @@ async def promote(db: AsyncSession, site: Site) -> bool:
         return False
 
     await _drop_caches(pending, previous, f"{site.subdomain}.{settings.site_base_domain}")
-    # The blocklist is stored per hostname, so the new domain needs its copy.
-    await edge_config.sync_ip_blocks(db, site)
     if site.status == "published":
         await queue.publish(queue.JOB_REVALIDATE_SITE, {"site_id": str(site.id)})
-    if previous and previous != pending:
-        # The old domain is no longer this site's; free it on Vercel too.
-        await queue.publish(queue.JOB_DETACH_DOMAIN, {"site_id": str(site.id), "domain": previous})
     return True
 
 
@@ -134,6 +129,5 @@ async def sweep_pending(db: AsyncSession) -> tuple[int, int]:
             site.pending_custom_domain = None
             site.pending_domain_requested_at = None
             await db.commit()
-            await queue.publish(queue.JOB_DETACH_DOMAIN, {"site_id": str(site.id), "domain": pending})
             expired += 1
     return promoted, expired

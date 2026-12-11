@@ -945,6 +945,45 @@ def free_inactivity_warning_email(
     return subject, html_body, text_body
 
 
+def unactivated_warning_email(
+    recipient_name: str | None, *, number: int, delete_on: str
+) -> tuple[str, str, str]:
+    """One of the two warnings before a Free account that never added a product
+    is deleted (app/unactivated.py). Says what to do, by when, and what is lost."""
+    greeting = f"Hi {html.escape(recipient_name)}," if recipient_name else "Hi,"
+    greeting_text = f"Hi {recipient_name}," if recipient_name else "Hi,"
+    final = number == 2
+    subject = (
+        f"Last chance: add a product to keep your store ({delete_on})"
+        if final
+        else f"Add your first product to keep your store (by {delete_on})"
+    )
+    heading = "Your store will be deleted soon" if final else "Your store is waiting for its first product"
+    what = (
+        "You created a store but have not added a product yet. Stores that stay empty are removed to keep "
+        f"the platform fast for everyone. Yours will be deleted on {delete_on}, together with its pages and "
+        "uploaded files. This cannot be undone."
+    )
+    keep = "To keep it, log in and add your first product before then. It takes about a minute."
+    kept = "We keep your name and email, so you can open a new store whenever you like."
+
+    body_html = f"""\
+<tr>
+  <td style="padding:28px 36px 8px 36px;">
+    <p style="margin:0 0 8px 0;font-size:14px;color:{INK};">{greeting}</p>
+    <h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;font-weight:400;color:{INK};">{heading}</h1>
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.55;color:{MUTED};">{what}</p>
+    <p style="margin:0 0 24px 0;font-size:15px;line-height:1.55;color:{INK};">{keep}</p>
+    {_btn(DASHBOARD, "Add my first product")}
+    <p style="margin:20px 0 0 0;font-size:13px;line-height:1.5;color:{MUTED};">{kept}</p>
+  </td>
+</tr>
+"""
+    html_body = _shell(f"Add a product before {delete_on} to keep your store", body_html)
+    text_body = f"{greeting_text}\n\n{what}\n\n{keep}\n\n{DASHBOARD}\n\n{kept}\n\nSoftune — softunebd.com"
+    return subject, html_body, text_body
+
+
 def inactivity_run_stopped_email(count: int, limit: int) -> tuple[str, str, str]:
     """Internal: the inactivity job wanted to delete too many accounts at once
     and deleted none."""

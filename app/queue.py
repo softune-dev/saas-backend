@@ -1,10 +1,10 @@
 """RabbitMQ publisher — hands slow work to the background worker.
 
 WHY A QUEUE AT ALL: when a user clicks "Publish", the things that must happen are
-(1) write to the database and (2) tell Vercel to refresh that site's cache, maybe
+(1) write to the database and (2) tell the storefront to refresh that site's cache, maybe
 (3) regenerate a sitemap, (4) send an email. Only #1 needs to finish before the
 HTTP response. Doing the rest inline means the user stares at a spinner while we
-wait on somebody else's network — and if Vercel is slow, OUR api looks broken.
+wait on somebody else's network — and if the storefront is slow, OUR api looks broken.
 
 So: publish a job, return 200 immediately, let app/worker.py do the waiting.
 
@@ -60,12 +60,6 @@ JOB_SEND_LOW_STOCK_EMAIL = "send_low_stock_email"
 # change) so the row exists immediately even though pdf_url fills in a
 # moment later.
 JOB_GENERATE_INVOICE_PDF = "generate_invoice_pdf"
-# Attach a newly-published site's subdomain to its template's Vercel
-# project — see app/vercel.py's module docstring for why this exists.
-JOB_ATTACH_DOMAIN = "attach_domain"
-# Mirror of the above: detach a domain a site no longer uses (custom_domain
-# changed or was cleared) so it stops serving that site's storefront.
-JOB_DETACH_DOMAIN = "detach_domain"
 # Mobile-viewport screenshot of the live storefront, for the Themes page
 # card — see app/screenshot.py and worker.py's handler.
 JOB_CAPTURE_SCREENSHOT = "capture_screenshot"
@@ -90,15 +84,6 @@ JOB_BOOK_COURIER = "book_courier"
 # response itself. Silently skipped by the handler if the merchant gave no
 # phone number, or if WhatsApp isn't configured.
 JOB_SEND_WHATSAPP_WELCOME = "send_whatsapp_welcome"
-# Re-point a site's domain from its OLD template's Vercel project to its
-# NEW one after a theme switch (app/api/sites.py's switch_theme). Payload
-# carries old_project_id/new_project_id explicitly rather than re-deriving
-# them from the site row at job-run time — by the time this runs,
-# site.template_id already points at the NEW template, so re-fetching
-# site.template.vercel_project_id would give the same id twice and never
-# actually detach from the old project. Same "carried in payload" reasoning
-# as JOB_DETACH_DOMAIN's domain field.
-JOB_SWITCH_THEME_DOMAIN = "switch_theme_domain"
 
 
 async def connect() -> aio_pika.abc.AbstractChannel:

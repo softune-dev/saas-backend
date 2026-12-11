@@ -3,6 +3,13 @@
 Read this once, top to bottom. It explains what every file does, why each design
 decision was made, and what the known weak points are.
 
+
+> **Note:** this report was written when storefronts ran on Vercel. They now run
+> as containers on an AWS server behind a router (`deploy/aws/README.md`); the
+> backend, database, cache and queue design below is unchanged. Read "Vercel"
+> as "the storefront", and ignore the Vercel domains API and attach/detach jobs,
+> which were removed.
+
 ---
 
 ## 1. What this system does

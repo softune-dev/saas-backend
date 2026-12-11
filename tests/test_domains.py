@@ -47,14 +47,6 @@ def test_site_update_runs_the_validator():
         SiteUpdate(custom_domain="mehedi store")
 
 
-def test_edge_config_key_only_uses_allowed_characters():
-    """Must match blockedByEdgeConfig in templates/*/middleware.ts, or blocks
-    silently stop applying at page level."""
-    from app import edge_config
-
-    assert edge_config.key_for("Shop.Example-Store.com") == "ipb_shop_example_store_com"
-
-
 def test_signup_email_checks():
     import pytest
 

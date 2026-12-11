@@ -25,13 +25,12 @@ def _no_outside_world(monkeypatch):
     async def noop(*a, **kw):
         return None
 
-    from app import cache, edge_config, queue
+    from app import cache, queue
 
     monkeypatch.setattr(queue, "publish", noop)
     monkeypatch.setattr(cache, "invalidate_site", noop)
     monkeypatch.setattr(cache, "drop", noop)
     monkeypatch.setattr(cache, "invalidate_dashboard", noop)
-    monkeypatch.setattr(edge_config, "sync_ip_blocks", noop)
 
     async def connected(domain):
         return True

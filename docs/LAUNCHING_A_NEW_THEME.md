@@ -1,5 +1,14 @@
 # Launching a new storefront theme
 
+> **Out of date: written for Vercel.** Storefronts now run as Docker containers
+> on the AWS server behind a router, and Vercel is no longer used. Sections that
+> mention Vercel projects, `vercel_project_id`, `app/vercel.py` or
+> `handle_attach_domain` describe machinery that was removed. To add a theme now:
+> build its image, add a service to `deploy/aws/docker-compose.yml`, and map the
+> template key in `deploy/aws/storefront-router/router.mjs`. See
+> `deploy/aws/README.md`. The block-registry, seed and onboarding items below
+> still apply.
+
 A checklist for going from "new template repo exists" to "merchants can pick it
 in onboarding and publish a real, working store on it." Every item here is a
 real gap that shipped silently when Bazaar was added — Aurora had all of this

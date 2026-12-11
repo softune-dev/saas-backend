@@ -8,7 +8,7 @@ Run it in a SECOND terminal, alongside the API:
 Then watch http://localhost:15672 (guest/guest) to see messages arrive and drain.
 
 WHY A SEPARATE PROCESS: it can be restarted, scaled or crash without touching
-the API. A slow email send or an unreachable Vercel never makes a user wait.
+the API. A slow email send or a slow third party never makes a user wait.
 """
 
 import asyncio
@@ -21,17 +21,15 @@ import aio_pika
 import httpx
 from sqlalchemy import Delete, Select, Update, delete, func, select, update
 
-from app import account_archive, inactivity, plan_lapse, plans
+from app import account_archive, inactivity, plan_lapse, plans, unactivated
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.models import (
     Category, CourierConnection, Invoice, MarketingConnection, Notification, Order, Product, Site, Tenant, User,
 )
 from app.queue import (
-    JOB_ATTACH_DOMAIN,
     JOB_BOOK_COURIER,
     JOB_CAPTURE_SCREENSHOT,
-    JOB_DETACH_DOMAIN,
     JOB_GENERATE_INVOICE_PDF,
     JOB_GENERATE_SITEMAP,
     JOB_REVALIDATE_SITE,
@@ -41,7 +39,6 @@ from app.queue import (
     JOB_SEND_ORDER_EMAIL,
     JOB_SEND_ORDER_NOTIFICATIONS,
     JOB_SEND_WHATSAPP_WELCOME,
-    JOB_SWITCH_THEME_DOMAIN,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)-8s worker | %(message)s")
@@ -57,7 +54,7 @@ async def handle_revalidate_site(payload: dict) -> None:
     """Tell a live Next.js site to refresh its cached pages.
 
     THIS IS THE KEY TO 'EDIT WITHOUT REDEPLOY'. The site's pages are statically
-    cached on Vercel for speed. This call invalidates just the changed paths, so
+    cached by the storefront for speed. This call invalidates just the changed paths, so
     the next visitor gets fresh content — seconds, not a 2-minute rebuild.
 
     Vite sites need no call: they fetch config in the browser on every load, so
@@ -121,124 +118,6 @@ async def _plan_has(db, tenant_id, feature: str) -> bool:
         return plans.has_feature(await plan_gate.tenant_plan(db, tenant_id), feature)
     except HTTPException:
         return False
-
-
-async def handle_attach_domain(payload: dict) -> None:
-    """Attach a just-published site's subdomain to its template's Vercel
-    project — see app/vercel.py's module docstring for the full why.
-
-    Only Next.js sites need this (same reasoning as handle_revalidate_site):
-    a Vite template fetches its config client-side from whatever host it's
-    already deployed at, so there's no "which deployment serves this
-    hostname" question to solve for it.
-    """
-    from app import vercel
-
-    site_id = payload.get("site_id")
-    async with SessionLocal() as db:
-        site = (
-            await db.execute(select(Site).where(Site.id == site_id))
-        ).scalar_one_or_none()
-
-    if site is None:
-        log.warning("attach_domain: site %s no longer exists, dropping job", site_id)
-        return
-    # This job also attaches the plain subdomain of every freshly published
-    # site, which Free needs to be served at all. Only the CUSTOM domain part
-    # is a paid feature, decided live because the job may be queued before a
-    # downgrade.
-    async with SessionLocal() as db:
-        custom_ok = await _plan_has(db, site.tenant_id, "domain")
-    if not custom_ok and payload.get("domain"):
-        log.info("attach_domain: site %s may not use a custom domain on its plan, skipping", site_id)
-        return
-    if site.template.framework != "nextjs":
-        return
-    project_id = site.template.vercel_project_id
-    if not project_id:
-        log.info(
-            "attach_domain: template %s has no vercel_project_id set, skipping",
-            site.template.key,
-        )
-        return
-
-    requested = payload.get("domain")
-    if requested and requested not in (site.custom_domain, site.pending_custom_domain):
-        # The request was cancelled or replaced while this job waited.
-        log.info("attach_domain: %s is no longer requested for site %s", requested, site_id)
-        return
-    host = requested or (site.custom_domain if custom_ok else None) or f"{site.subdomain}.{settings.site_base_domain}"
-    await vercel.add_domain_to_project(host, project_id)
-
-
-async def handle_detach_domain(payload: dict) -> None:
-    """Remove a domain a site no longer uses from its template's Vercel
-    project — see app/vercel.py's remove_domain_from_project.
-
-    The domain to remove is carried in the payload (payload["domain"]), not
-    re-derived from the site record: by the time this job runs, the site's
-    custom_domain has already been overwritten in the database with the NEW
-    value (or null) — the old one only still exists in this message.
-    """
-    from app import vercel
-
-    site_id = payload.get("site_id")
-    domain = payload.get("domain")
-    if not domain:
-        return
-
-    async with SessionLocal() as db:
-        site = (
-            await db.execute(select(Site).where(Site.id == site_id))
-        ).scalar_one_or_none()
-
-    if site is None:
-        log.warning("detach_domain: site %s no longer exists, dropping job", site_id)
-        return
-    project_id = site.template.vercel_project_id
-    if not project_id:
-        return
-
-    # Jobs can run out of order, and stores share a project. Never take away a
-    # domain that is wanted now: by this store (asked for again after it was
-    # let go) or by another store that has connected it since.
-    async with SessionLocal() as db:
-        if domain in (site.custom_domain, site.pending_custom_domain) and await _plan_has(db, site.tenant_id, "domain"):
-            log.info("detach_domain: site %s wants %s again, keeping it", site_id, domain)
-            return
-        if (await db.execute(select(Site.id).where(Site.custom_domain == domain, Site.id != site.id))).first():
-            log.info("detach_domain: %s now belongs to another site, keeping it", domain)
-            return
-    await vercel.remove_domain_from_project(domain, project_id)
-
-
-async def handle_switch_theme_domain(payload: dict) -> None:
-    """Re-point a site's domain from its old template's Vercel project to
-    its new one after app/api/sites.py's switch_theme changed
-    site.template_id. Both project ids are carried explicitly in the
-    payload — see queue.JOB_SWITCH_THEME_DOMAIN's own comment for why
-    re-deriving them from the site record at this point wouldn't work.
-    """
-    from app import vercel
-
-    site_id = payload.get("site_id")
-    old_project_id = payload.get("old_project_id")
-    new_project_id = payload.get("new_project_id")
-
-    async with SessionLocal() as db:
-        site = (
-            await db.execute(select(Site).where(Site.id == site_id))
-        ).scalar_one_or_none()
-
-    if site is None:
-        log.warning("switch_theme_domain: site %s no longer exists, dropping job", site_id)
-        return
-
-    host = site.custom_domain or f"{site.subdomain}.{settings.site_base_domain}"
-    if old_project_id and old_project_id != new_project_id:
-        await vercel.remove_domain_from_project(host, old_project_id)
-    if new_project_id:
-        await vercel.add_domain_to_project(host, new_project_id)
 
 
 async def handle_generate_sitemap(payload: dict) -> None:
@@ -807,9 +686,6 @@ HANDLERS = {
     JOB_SEND_ORDER_EMAIL: handle_send_order_email,
     JOB_SEND_LOW_STOCK_EMAIL: handle_send_low_stock_email,
     JOB_GENERATE_INVOICE_PDF: handle_generate_invoice_pdf,
-    JOB_ATTACH_DOMAIN: handle_attach_domain,
-    JOB_DETACH_DOMAIN: handle_detach_domain,
-    JOB_SWITCH_THEME_DOMAIN: handle_switch_theme_domain,
     JOB_CAPTURE_SCREENSHOT: handle_capture_screenshot,
     JOB_SEND_META_CAPI_EVENT: handle_send_meta_capi_event,
     JOB_BOOK_COURIER: handle_book_courier,
@@ -1216,14 +1092,14 @@ async def sweep_abandoned_paid_accounts() -> None:
     month) after login was paused for non-payment, with no renewal
     confirmed in between (confirm_plan_renewal clears plan_overdue_since
     entirely, taking a tenant out of this filter the moment they pay). Same
-    cascade-delete + Cloudinary + Vercel cleanup as sweep_expired_trials
+    cascade-delete + Cloudinary cleanup as sweep_expired_trials
     above, just a far longer runway — a paying customer's data only ever
     reaches this after four separate emails (due, paused, last-warning, and
     now nothing) went unanswered for a month.
     """
     from fastapi.concurrency import run_in_threadpool
 
-    from app import cache, contacts, media, vercel
+    from app import cache, contacts, media
 
     if settings.free_plan_enabled:
         return  # an unpaid account drops to Free instead (app/plan_lapse.py)
@@ -1271,13 +1147,6 @@ async def sweep_abandoned_paid_accounts() -> None:
         if site.tenant_id not in deleted_ids:
             continue
         await cache.invalidate_site(site.subdomain, site.custom_domain)
-        project_id = site.template.vercel_project_id if site.template else None
-        if project_id and site.template.framework == "nextjs":
-            await vercel.remove_domain_from_project(
-                f"{site.subdomain}.{settings.site_base_domain}", project_id
-            )
-            if site.custom_domain:
-                await vercel.remove_domain_from_project(site.custom_domain, project_id)
         await run_in_threadpool(media.delete_site_folder, site.subdomain)
 
 
@@ -1299,6 +1168,18 @@ async def inactivity_loop() -> None:
             await inactivity.run()
         except Exception:  # noqa: BLE001 - a failed sweep must not kill the worker
             log.exception("inactivity sweep failed")
+        await asyncio.sleep(PLAN_RENEWAL_SWEEP_INTERVAL_SECONDS)
+
+
+async def unactivated_loop() -> None:
+    """Free accounts that never added a product: two warnings, then deletion.
+    Does nothing unless UNACTIVATED_DELETION is set (app/unactivated.py)."""
+    log.info("unactivated deletion mode: %s", settings.unactivated_deletion)
+    while True:
+        try:
+            await unactivated.run()
+        except Exception:  # noqa: BLE001 - a failed sweep must not kill the worker
+            log.exception("unactivated sweep failed")
         await asyncio.sleep(PLAN_RENEWAL_SWEEP_INTERVAL_SECONDS)
 
 
@@ -1353,6 +1234,7 @@ async def main() -> None:
         asyncio.create_task(plan_deletion_warning_loop())
         asyncio.create_task(plan_deletion_sweep_loop())
         asyncio.create_task(inactivity_loop())
+        asyncio.create_task(unactivated_loop())
         await asyncio.Future()  # sleep forever
 
 

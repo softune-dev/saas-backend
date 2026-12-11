@@ -83,18 +83,6 @@ class Settings(BaseSettings):
     # format-checked), never our network.
     mcp_image_host_patterns: list[str] = [r"^oaisdmntpr[a-z0-9]{2,30}\.blob\.core\.windows\.net$"]
 
-    # --- Vercel domain automation (app/vercel.py) ---
-    # Blank-able like Cloudinary above: attaching a site's subdomain to the
-    # right Vercel project on publish is a nice-to-have, not a hard
-    # dependency — see vercel.py's own graceful-degradation comment.
-    vercel_api_token: str = ""
-    # Only needed if the Vercel projects live under a Team, not a personal
-    # account — leave blank otherwise.
-    vercel_team_id: str = ""
-    # Store holding per-site IP blocklists for storefront middleware. Blank
-    # turns the sync off and storefronts fall back to asking this API.
-    edge_config_id: str = ""
-
     # --- AWS storefront edge (app/api/edge.py, deploy/aws/storefront-router) ---
     # Shared secret the storefront router sends as X-Edge-Secret when it asks
     # which template serves a host. Blank refuses every request (fail closed):
@@ -298,6 +286,9 @@ class Settings(BaseSettings):
     # and deletes. Off unless the server says otherwise: a developer's worker
     # uses the live database.
     inactivity_deletion: str = "off"
+    # Same three modes for Free accounts that never added a product
+    # (app/unactivated.py): a 7-day rule instead of the 30-day one above.
+    unactivated_deletion: str = "off"
     # Which real (plan="demo") tenant's login the public "See a live demo"
     # button mints a token for (app/api/public.py) — a shared, read-only
     # account, decoupled from trial signup entirely. Not a secret: this

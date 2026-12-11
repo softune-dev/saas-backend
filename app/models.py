@@ -249,9 +249,9 @@ class Template(Base, TimestampMixin):
     thumbnail_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     price_cents: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Which Vercel project serves this template's sites — see
-    # app/vercel.py and publish_site's JOB_ATTACH_DOMAIN. Not exposed in
-    # TemplateOut; this is deployment plumbing, not customer-facing data.
+    # Legacy: which Vercel project served this template's sites. Nothing reads
+    # it any more (the AWS router picks the template); the column stays until a
+    # migration drops it. Not exposed in TemplateOut.
     vercel_project_id: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
@@ -1117,6 +1117,21 @@ class TenantInactivity(Base):
     app/inactivity.py). `warned_for` is the last_active_at they belong to."""
 
     __tablename__ = "tenant_inactivity"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True
+    )
+    stage: Mapped[int] = mapped_column(SmallInteger)
+    warned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    warned_for: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TenantUnactivated(Base):
+    """The warnings sent to one Free account that never added a product
+    (migrations/092, app/unactivated.py). `warned_for` is the last_active_at
+    they belong to."""
+
+    __tablename__ = "tenant_unactivated"
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True

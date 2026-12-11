@@ -346,7 +346,6 @@ async def seed_one(db, s: dict) -> None:
     await cache.invalidate_dashboard(str(site_id))
     await queue.publish(queue.JOB_REVALIDATE_SITE, {"site_id": str(site_id), "paths": ["/"]})
     await queue.publish(queue.JOB_GENERATE_SITEMAP, {"site_id": str(site_id)})
-    await queue.publish(queue.JOB_ATTACH_DOMAIN, {"site_id": str(site_id)})
     await queue.publish(queue.JOB_CAPTURE_SCREENSHOT, {"site_id": str(site_id)})
     print(f"{slug}: https://{sub}.softunebd.com ({len(cats)} categories, {len(products)} products, {len(events)} events)")
 

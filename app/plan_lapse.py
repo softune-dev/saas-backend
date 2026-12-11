@@ -160,17 +160,7 @@ async def restore(tenant_id: uuid.UUID) -> None:
                 .values(plan_hidden=False)
                 .execution_options(synchronize_session=False)
             )
-            waiting = (
-                await db.execute(
-                    select(Site.id, Site.pending_custom_domain).where(
-                        Site.tenant_id == tenant_id,
-                        Site.pending_custom_domain.is_not(None),
-                    )
-                )
-            ).all()
             await db.commit()
-        for site_id, domain in waiting:
-            await queue.publish(queue.JOB_ATTACH_DOMAIN, {"site_id": str(site_id), "domain": domain})
     except Exception:
         log.exception("could not restore the stores of tenant %s", tenant_id)
 
@@ -223,9 +213,6 @@ async def sweep_domains() -> None:
             if released is None or not domain:
                 continue
             await cache.invalidate_site(subdomain, domain)
-            await queue.publish(queue.JOB_DETACH_DOMAIN, {"site_id": str(site_id), "domain": domain})
-            # Already attached unless the store has never used its subdomain.
-            await queue.publish(queue.JOB_ATTACH_DOMAIN, {"site_id": str(site_id)})
             await queue.publish(queue.JOB_REVALIDATE_SITE, {"site_id": str(site_id)})
             log.info("domain %s released from lapsed site %s", domain, site_id)
 

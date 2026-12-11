@@ -356,7 +356,6 @@ async def main() -> None:
         await cache.invalidate_site(site.subdomain, site.custom_domain)
         await queue.publish(queue.JOB_REVALIDATE_SITE, {"site_id": str(site_id), "paths": ["/"]})
         await queue.publish(queue.JOB_GENERATE_SITEMAP, {"site_id": str(site_id)})
-        await queue.publish(queue.JOB_ATTACH_DOMAIN, {"site_id": str(site_id)})
         await queue.publish(queue.JOB_CAPTURE_SCREENSHOT, {"site_id": str(site_id)})
 
         print(f"Voltix demo store created: https://{SUBDOMAIN}.softunebd.com")

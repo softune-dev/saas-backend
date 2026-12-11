@@ -6,8 +6,8 @@ next to Redis and RabbitMQ). Replaces Vercel.
 | Hostname | Served by | Proxied by Cloudflare |
 |---|---|---|
 | `www` / apex | `softune-landing` container (:3060) | yes (needs it for the Bangladesh `/bn` redirect) |
-| `dashboard` | `softune-dashboard` (:3070) | no |
-| `analytics` | Umami (:3100, `~/umami`) | no |
+| `dashboard` | `softune-dashboard` (:3070) | yes |
+| `analytics` | Umami (:3100, `~/umami`) | yes |
 | `{store}.softunebd.com`, `theme-*.softunebd.com` | Caddy → `router` (:3080) → one template container | yes |
 | a merchant's own domain | same as above, certificate issued on first visit | no (their DNS) |
 

@@ -67,4 +67,6 @@ services:
     environment:
       <<: *storefront-env
       PORT: "3083"
-    mem_limit: 450m
+    # Runs hotter than the other two (it serves the real merchant store): sat at
+    # ~400MB of a 450MB cap, one traffic spike from an OOM kill.
+    mem_limit: 650m
