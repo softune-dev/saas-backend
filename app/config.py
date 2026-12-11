@@ -182,6 +182,11 @@ class Settings(BaseSettings):
     # low to auto-approve. Blank means no fallback exists: a low v3 score is
     # then a straight rejection, same as before this existed.
     recaptcha_v2_secret_key: str = ""
+    # Cloudflare Turnstile secret for the platform's own forms (sign-up, login,
+    # forgot password, demo access, platform contact; see app/captcha.py).
+    # Server-side only; the public site key is NEXT_PUBLIC_TURNSTILE_SITE_KEY in
+    # the landing and dashboard builds. Blank = those forms keep using reCAPTCHA.
+    turnstile_secret_key: str = ""
     # Flash-Lite, not Pro — this only ever suggests a handful of theme fields
     # or answers store questions via read-only tools, not deep reasoning, so
     # the cheapest tier is the right default. Uses the "-latest" alias, not a

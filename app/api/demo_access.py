@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cache, crud, mailer, queue, recaptcha
+from app import cache, captcha, crud, mailer, queue
 from app.config import settings
 from app.db import get_db
 from app.models import DemoAccessRequest, User
@@ -76,11 +76,7 @@ async def _demo_user(db: AsyncSession) -> User:
 )
 async def start(payload: DemoAccessIn, request: Request, db: DB) -> dict:
     """Mails a 6-digit code. Asking again replaces the old code."""
-    recaptcha.enforce(
-        await recaptcha.verify(
-            payload.recaptcha_token, "demo_access", _client_ip(request), payload.recaptcha_v2_token
-        )
-    )
+    await captcha.enforce(payload.recaptcha_token, "demo_access", _client_ip(request), payload.recaptcha_v2_token)
     await _demo_user(db)  # don't make someone fetch a code for a demo that can't open
 
     otp = generate_otp()

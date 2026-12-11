@@ -29,7 +29,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app import pay_matching
 from app import products as products_module
-from app import ai_images, billing_actions, bkash, claims, cache, chat_credits, courier_crypto, crud, events, fraud, invoices as invoices_module, mailer, nagad, notifications, order_limit, plan_gate, plans, queue, recaptcha, sslcommerz, steadfast
+from app import ai_images, billing_actions, bkash, captcha, claims, cache, chat_credits, courier_crypto, crud, events, fraud, invoices as invoices_module, mailer, nagad, notifications, order_limit, plan_gate, plans, queue, recaptcha, sslcommerz, steadfast
 from app.ratelimit import _client_ip, rate_limit
 from app.config import settings
 from app.db import get_db
@@ -602,11 +602,7 @@ async def submit_platform_contact(payload: PlatformContactIn, request: Request) 
     app/api/leads.py: a real SMTP send takes several seconds, which
     shouldn't sit in front of the visitor's "Message sent" confirmation.
     """
-    recaptcha.enforce(
-        await recaptcha.verify(
-            payload.recaptcha_token, "platform_contact", _client_ip(request), payload.recaptcha_v2_token
-        )
-    )
+    await captcha.enforce(payload.recaptcha_token, "platform_contact", _client_ip(request), payload.recaptcha_v2_token)
     subject, html_body, text_body = mailer.contact_email(
         f"{payload.first_name} {payload.last_name}", payload.email, payload.phone, payload.message
     )

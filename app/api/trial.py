@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cache, crud, free_signup, google_auth, mailer, queue, recaptcha, sms, social_links
+from app import cache, captcha, crud, free_signup, google_auth, mailer, queue, sms, social_links
 from app.config import settings
 from app.db import get_db
 from app.models import Site, SitePage, Tenant, User
@@ -92,11 +92,7 @@ async def _queue_otp_email(to_email: str, otp: str, full_name: str | None) -> No
     dependencies=[Depends(rate_limit("trial-start", limit=10, window_seconds=600))],
 )
 async def start(payload: TrialStartIn, request: Request, db: DB) -> dict:
-    recaptcha.enforce(
-        await recaptcha.verify(
-            payload.recaptcha_token, "trial_start", _client_ip(request), payload.recaptcha_v2_token
-        )
-    )
+    await captcha.enforce(payload.recaptcha_token, "trial_start", _client_ip(request), payload.recaptcha_v2_token)
 
     existing = await db.execute(select(User.id).where(User.email == payload.email))
     if existing.scalar_one_or_none():

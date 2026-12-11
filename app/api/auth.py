@@ -11,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import crud, google_auth, mailer, plan_info, queue, recaptcha
+from app import captcha, crud, google_auth, mailer, plan_info, queue
 from app.config import settings
 from app.db import get_db
 from app.models import Tenant, TrustedDevice, User
@@ -175,11 +175,7 @@ async def login_with_google(payload: GoogleCredentialIn, db: DB) -> LoginResultO
     dependencies=[Depends(login_rate_limit)],
 )
 async def login(payload: LoginIn, request: Request, db: DB) -> LoginResultOut:
-    recaptcha.enforce(
-        await recaptcha.verify(
-            payload.recaptcha_token, "login", _client_ip(request), payload.recaptcha_v2_token
-        )
-    )
+    await captcha.enforce(payload.recaptcha_token, "login", _client_ip(request), payload.recaptcha_v2_token)
 
     user = (
         await db.execute(select(User).where(User.email == payload.email))
@@ -301,11 +297,7 @@ async def request_forgot_password_otp(
     token as it would for a genuinely wrong code, so there's no second
     signal at that step either.
     """
-    recaptcha.enforce(
-        await recaptcha.verify(
-            payload.recaptcha_token, "forgot_password", _client_ip(request), payload.recaptcha_v2_token
-        )
-    )
+    await captcha.enforce(payload.recaptcha_token, "forgot_password", _client_ip(request), payload.recaptcha_v2_token)
 
     user = (
         await db.execute(select(User).where(User.email == payload.email))
