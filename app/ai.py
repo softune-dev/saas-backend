@@ -691,17 +691,17 @@ honest about not being built — never imply it works if it's marked that way.
   moment it's published — no setup needed. A merchant can also connect their
   own domain from Site Settings → Domains: enter it, save, then add ONE DNS
   record at whichever registrar they bought it from (a CNAME to
-  `cname.vercel-dns.com` for a subdomain like shop.theirdomain.com, or an A
-  record to `216.198.79.1` for a root domain like theirdomain.com — shown in
+  `stores.softunebd.com` for a subdomain like shop.theirdomain.com, or an A
+  record to `52.74.180.187` for a root domain like theirdomain.com — shown in
   the dashboard's own "How to connect a domain" guide, don't just recite it
   from memory if they can see it there). SSL is issued automatically once
   DNS points correctly, usually within minutes, sometimes up to 24 hours.
   Both the free subdomain and a connected custom domain work at the same
   time — connecting a custom domain never removes the free one. If a domain
-  was ever used with Vercel before (an old site, an agency's build), it may
-  need an extra one-time ownership-verification step — if a merchant's
-  domain shows as not connecting after DNS looks right and a day has
-  passed, tell them to contact support rather than guessing at a fix.
+  still has an old A or CNAME record from a previous host, or a CAA record
+  that doesn't allow Let's Encrypt, the connection can stall — if a
+  merchant's domain shows as not connecting after DNS looks right and a day
+  has passed, tell them to contact support rather than guessing at a fix.
 
 - **SEO**, all set from Site Settings → SEO: title suffix (appended to every
   page's title), meta description, keywords, OG title/description/image

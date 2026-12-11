@@ -3,8 +3,9 @@ domain is allowed to become a site's real one.
 
 THE RULE: sites.custom_domain is only ever a domain that is connected and
 serving. A merchant's request goes to sites.pending_custom_domain first (see
-migrations/075) and is promoted here once Vercel confirms it is attached to
-the site's project and its DNS points at us. Until then the site keeps using
+migrations/075) and is promoted here once app/edge_check.py confirms the domain
+really reaches our storefront edge (DNS points at us and a certificate was
+issued). Until then the site keeps using
 its subdomain (or its previous, still working custom domain), so a typo or a
 domain the merchant never set up can't break their storefront.
 """
@@ -17,7 +18,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cache, crud, edge_config, plans, queue, vercel
+from app import cache, crud, edge_check, edge_config, plans, queue
 from app.config import settings
 from app.models import Site, Tenant
 
@@ -103,7 +104,7 @@ async def promote(db: AsyncSession, site: Site) -> bool:
 
 def pending_stmt():
     """The sites the sweep looks at. A tenant whose plan has no custom domain
-    (Free) is left out: no Vercel call, and the request stays pending instead
+    (Free) is left out: no probe, and the request stays pending instead
     of expiring, so upgrading again connects it. A separate function so a test
     can run it for its own tenant without running the sweep."""
     allowed = [key for key, plan in plans.PLANS.items() if "domain" in plan.features]
@@ -123,8 +124,7 @@ async def sweep_pending(db: AsyncSession) -> tuple[int, int]:
     now = datetime.now(UTC)
     for site in sites:
         pending = site.pending_custom_domain
-        project_id = site.template.vercel_project_id if site.template else None
-        connected = await vercel.check_domain_connected(pending, project_id or "")
+        connected = await edge_check.check_connected(pending)
         if connected is True:
             if await promote(db, site):
                 promoted += 1

@@ -1,7 +1,7 @@
 """Free-plan gates on /sites and /pages: store count, SEO, custom domain, theme.
 
 A free tenant already owns one site (account.site_id), because a free tenant
-cannot create a second. Vercel, the queue and the cache are faked: nothing here
+cannot create a second. The domain check, the queue and the cache are faked: nothing here
 may reach an outside service (the test database is the production one).
 """
 
@@ -11,7 +11,7 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
-from app import domains, vercel
+from app import domains, edge_check
 from app.api import sites as sites_api
 from app.config import settings
 from app.db import SessionLocal
@@ -33,10 +33,10 @@ def _no_outside_world(monkeypatch):
     monkeypatch.setattr(cache, "invalidate_dashboard", noop)
     monkeypatch.setattr(edge_config, "sync_ip_blocks", noop)
 
-    async def connected(domain, project_id):
+    async def connected(domain):
         return True
 
-    monkeypatch.setattr(vercel, "check_domain_connected", connected)
+    monkeypatch.setattr(edge_check, "check_connected", connected)
 
 
 def _locked(response, feature: str, needed: str = "starter") -> None:

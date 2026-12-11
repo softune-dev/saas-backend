@@ -67,7 +67,9 @@ const get = (host, { path = "/", headers = {} } = {}) =>
       .get({ host: "127.0.0.1", port: routerPort, path, headers: { host, ...headers } }, (res) => {
         let body = "";
         res.on("data", (c) => (body += c));
-        res.on("end", () => resolve({ status: res.statusCode, body, json: () => JSON.parse(body) }));
+        res.on("end", () =>
+          resolve({ status: res.statusCode, headers: res.headers, body, json: () => JSON.parse(body) }),
+        );
       })
       .on("error", reject);
   });
@@ -162,7 +164,10 @@ test("a dead template container is a 502 and the router keeps running", async ()
 });
 
 test("health check answers without touching the API", async () => {
-  assert.equal((await get("anything", { path: "/__router/health" })).status, 200);
+  const res = await get("anything", { path: "/__router/health" });
+  assert.equal(res.status, 200);
+  // app/edge_check.py looks for this to prove a domain reaches this edge.
+  assert.equal(res.headers["x-softune-edge"], "1");
   assert.equal(apiHits.length, 0);
 });
 

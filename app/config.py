@@ -100,6 +100,13 @@ class Settings(BaseSettings):
     # which template serves a host. Blank refuses every request (fail closed):
     # that endpoint returns each store's IP blocklist.
     edge_secret: str = ""
+    # Where a merchant's own domain must point. `edge_ip` is the A-record value
+    # for a root domain; `edge_cname` is the CNAME target for a subdomain (it is
+    # a DNS-only A record to the same IP, so the IP can change in one place).
+    # app/edge_check.py uses edge_ip to tell "DNS points at us" apart from
+    # "DNS points somewhere else".
+    edge_ip: str = "52.74.180.187"
+    edge_cname: str = "stores.softunebd.com"
 
     # --- media (Cloudinary) ---
     # See app/media.py for how these are used. Left blank-able rather than

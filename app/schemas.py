@@ -540,11 +540,11 @@ class AssistantQuestionPatch(BaseModel):
 
 
 class DomainStatusOut(BaseModel):
-    """connected=None means the check itself couldn't be answered (no
-    Vercel token configured, or the request failed) — distinct from
-    connected=False (checked, and DNS genuinely isn't pointed at Vercel
-    yet). The dashboard shows a third "unknown" state for None rather than
-    a false negative."""
+    """connected=None means the check itself couldn't be answered (our own
+    DNS lookup failed) — distinct from connected=False (checked, and the
+    domain genuinely doesn't reach our storefront edge yet, see
+    app/edge_check.py). The dashboard shows a third "unknown" state for None
+    rather than a false negative."""
 
     domain: str
     connected: bool | None
@@ -556,11 +556,11 @@ class ProvisionStatusOut(BaseModel):
     """Real progress signal for the "building your store" screen right
     after trial signup — see app/api/trial.py's complete(). published is
     always true by the time this is ever polled (POST /trial/complete
-    commits it synchronously before returning tokens); domain_attached is
-    the one genuinely async step, since JOB_ATTACH_DOMAIN is a queued
-    Vercel API call. domain_attached=None means the check itself couldn't
-    run (no Vercel token, or a Vite template with nothing to attach) —
-    the frontend should treat that the same as done, not keep polling."""
+    commits it synchronously before returning tokens). domain_attached is
+    true once published: the wildcard DNS record and the storefront router
+    serve every subdomain immediately, so nothing is left to wait for. None
+    means there is nothing to report — the frontend should treat that the
+    same as done, not keep polling."""
 
     published: bool
     domain_attached: bool | None

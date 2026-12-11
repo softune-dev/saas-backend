@@ -8,10 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import account_archive, cache, crud, domains, notifications, plan_sites, plans, queue, vercel
+from app import account_archive, cache, crud, domains, edge_check, notifications, plan_sites, plans, queue
 from app.db import get_db
 from app.models import Site, SitePage, Template, Tenant
-from app.config import settings
 from app.schemas import (
     DomainStatusOut,
     Page,
@@ -101,19 +100,18 @@ async def get_site(site_id: uuid.UUID, user: CurrentUser, db: DB) -> Site:
 
 @router.get("/sites/{site_id}/domain-status", response_model=DomainStatusOut)
 async def get_domain_status(site_id: uuid.UUID, user: CurrentUser, db: DB) -> DomainStatusOut:
-    """Real check against Vercel — is site.custom_domain actually attached
-    to THIS site's project AND correctly pointed at Vercel? See
-    vercel.check_domain_connected for why both have to be checked.
+    """Real check — does site.custom_domain actually reach our storefront edge
+    (DNS points at us and a certificate was issued)? See app/edge_check.py.
 
     Separate endpoint, not folded into SiteOut, because it's a live network
-    call to Vercel on every request — fine on-demand when the merchant is
-    looking at their Domains settings, wrong to pay on every site fetch.
+    probe on every request — fine on-demand when the merchant is looking at
+    their Domains settings, wrong to pay on every site fetch.
     """
     site = await crud.get_scoped(db, Site, user.tenant_id, site_id)
     domain = site.pending_custom_domain or site.custom_domain
     if not domain:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No custom domain set on this site.")
-    connected = await vercel.check_domain_connected(domain, site.template.vercel_project_id or "")
+    connected = await edge_check.check_connected(domain)
     pending = bool(site.pending_custom_domain)
     if pending and connected is True:
         # Connected at last: this is the moment it becomes the site's real domain.
@@ -128,14 +126,14 @@ async def get_provision_status(
     """Polled right after trial signup to drive a real progress screen —
     see ProvisionStatusOut's docstring. Not meant for long-term polling:
     once domain_attached is true (or None, meaning there was nothing to
-    check), the frontend should stop."""
-    site = await crud.get_scoped(db, Site, user.tenant_id, site_id)
-    if site.template.framework != "nextjs" or not site.template.vercel_project_id:
-        return ProvisionStatusOut(published=site.status == "published", domain_attached=None)
+    check), the frontend should stop.
 
-    host = site.custom_domain or f"{site.subdomain}.{settings.site_base_domain}"
-    connected = await vercel.check_domain_connected(host, site.template.vercel_project_id)
-    return ProvisionStatusOut(published=site.status == "published", domain_attached=connected)
+    The free subdomain needs no setup step any more: the wildcard DNS record
+    and the router serve every published store's subdomain immediately, so
+    there is nothing asynchronous left to wait for."""
+    site = await crud.get_scoped(db, Site, user.tenant_id, site_id)
+    published = site.status == "published"
+    return ProvisionStatusOut(published=published, domain_attached=True if published else None)
 
 
 @router.patch("/sites/{site_id}", response_model=SiteOut)

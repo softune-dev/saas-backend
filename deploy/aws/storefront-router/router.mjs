@@ -117,7 +117,17 @@ export function createRouter({
   }
 
   return http.createServer(async (req, res) => {
-    if (req.url === "/__router/health") return plain(res, 200, "ok");
+    if (req.url === "/__router/health") {
+      // The marker lets the API prove a merchant's domain really reaches THIS
+      // edge (app/edge_check.py): a 200 "ok" from some other server would not
+      // carry it.
+      res.writeHead(200, {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "x-softune-edge": "1",
+      });
+      return res.end("ok");
+    }
 
     const host = bareHost(req.headers.host);
     const headers = { ...req.headers };

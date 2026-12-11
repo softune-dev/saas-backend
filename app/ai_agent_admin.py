@@ -21,11 +21,11 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ai_actions, ai_tools, cache, crud, domains, edge_config, plans, queue, vercel
+from app import ai_actions, ai_tools, cache, crud, domains, edge_check, edge_config, plans, queue
 from app.ai_agent_settings import _result, patch_column
 from app.ai_agent_tools import _clip, _forget_tool_cache, _record, _site
 from app.models import (
-    FraudBlocklistEntry, FraudIpBlocklistEntry, HelpTicket, Invoice, Order, Site, Template, Tenant, User,
+    FraudBlocklistEntry, FraudIpBlocklistEntry, HelpTicket, Invoice, Order, Site, Tenant, User,
 )
 from app.schemas import FraudBlocklistEntryCreate, FraudIpBlocklistEntryCreate
 
@@ -181,10 +181,7 @@ async def _domain_info(db: AsyncSession, site: Site) -> dict:
         "dns_records": "Exact records are shown in Settings > Domains.",
     }
     if domain:
-        project = (await db.execute(
-            select(Template.vercel_project_id).where(Template.id == site.template_id)
-        )).scalar_one_or_none()
-        connected = await vercel.check_domain_connected(domain, project or "")
+        connected = await edge_check.check_connected(domain)
         out["connected"] = connected
         if site.pending_custom_domain and connected is True:
             out["promoted"] = await domains.promote(db, site)
