@@ -212,6 +212,10 @@ async def charge_credits(
 
 
 async def get_onboarding_free_remaining(db: AsyncSession, tenant_id: uuid.UUID) -> int:
+    # The setting is a master switch: at 0 nobody has a free allowance, whatever
+    # their stored countdown says (older stores were created with 5).
+    if settings.onboarding_free_images <= 0:
+        return 0
     return (
         await db.execute(
             select(Tenant.onboarding_free_images_remaining).where(Tenant.id == tenant_id)
@@ -232,14 +236,16 @@ async def claim_onboarding_free(db: AsyncSession, tenant_id: uuid.UUID) -> int:
     ai_image_credits or the credit ledger: the free allowance is a gift
     outside the paid balance, on purpose.
     """
-    remaining = (
-        await db.execute(
-            update(Tenant)
-            .where(Tenant.id == tenant_id, Tenant.onboarding_free_images_remaining > 0)
-            .values(onboarding_free_images_remaining=Tenant.onboarding_free_images_remaining - 1)
-            .returning(Tenant.onboarding_free_images_remaining)
-        )
-    ).scalar_one_or_none()
+    remaining = None
+    if settings.onboarding_free_images > 0:
+        remaining = (
+            await db.execute(
+                update(Tenant)
+                .where(Tenant.id == tenant_id, Tenant.onboarding_free_images_remaining > 0)
+                .values(onboarding_free_images_remaining=Tenant.onboarding_free_images_remaining - 1)
+                .returning(Tenant.onboarding_free_images_remaining)
+            )
+        ).scalar_one_or_none()
     if remaining is None:
         await db.rollback()
         raise HTTPException(

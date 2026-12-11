@@ -221,3 +221,13 @@ async def site(account: Account, template_id: str) -> dict:
     response = await account.get(f"/sites/{account.site_id}")
     assert response.status_code == 200, f"site read failed: {response.text}"
     return response.json()
+
+
+@pytest.fixture(autouse=True)
+def _free_image_allowance_on(monkeypatch):
+    """The shipped default is 0 (AI images off for Free; see
+    config.onboarding_free_images). Most tests exercise the allowance itself,
+    so they run with it on; the kill-switch tests set it to 0 explicitly."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "onboarding_free_images", 5)

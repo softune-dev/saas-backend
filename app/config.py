@@ -219,7 +219,14 @@ class Settings(BaseSettings):
     # never charged against ai_image_credits (see app/ai_images.py's
     # claim_onboarding_free). 5 = the three core slots plus two retries.
     # migrations/071's one-off backfill hardcodes the same 5 — change both.
-    onboarding_free_images: int = 5
+    #
+    # 0 = OFF, and it is the default: every generation is real Gemini money
+    # (about 0.3 USD of images per sign-up at 5), and a paid ad wave brings
+    # many sign-ups that never come back. It is also the kill switch: 0 closes
+    # the allowance for EVERY store, including ones created while it was 5
+    # (see ai_images.get_onboarding_free_remaining). Free stores then upload
+    # their own photos; AI images stay a paid-plan feature.
+    onboarding_free_images: int = 0
     # Art-director step (app/ai_art_director.py): a cheap text call that turns a
     # vague request ("make it nicer") into a concrete design brief before the
     # image model sees it. Measured on one banner: flat colour block without it,

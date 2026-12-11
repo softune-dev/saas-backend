@@ -6,6 +6,7 @@ migrations/071_onboarding_free_images.sql applied first.
 """
 
 import asyncio
+import uuid
 from datetime import UTC, datetime
 
 import pytest
@@ -240,3 +241,19 @@ def test_new_preset_categories_exist_and_are_reachable():
     assert len(grouped["why_choose_us"]) >= 4
     assert len(grouped["about"]) >= 4
     assert get_preset("about-hands-at-work")["category"] == "about"
+
+
+async def test_switch_at_zero_closes_the_allowance_for_every_store(account, monkeypatch):
+    """ONBOARDING_FREE_IMAGES=0 is the kill switch: even a store created while
+    it was 5 (and still holding units) gets nothing, and no claim goes through."""
+    async with SessionLocal() as db:
+        assert await ai_images.get_onboarding_free_remaining(db, uuid.UUID(account.tenant_id)) == 5
+    monkeypatch.setattr(settings, "onboarding_free_images", 0)
+    async with SessionLocal() as db:
+        assert await ai_images.get_onboarding_free_remaining(db, uuid.UUID(account.tenant_id)) == 0
+        with pytest.raises(HTTPException) as e:
+            await ai_images.claim_onboarding_free(db, uuid.UUID(account.tenant_id))
+        assert e.value.status_code == 402
+    async with SessionLocal() as db:  # the stored countdown was not spent
+        monkeypatch.setattr(settings, "onboarding_free_images", 5)
+        assert await ai_images.get_onboarding_free_remaining(db, uuid.UUID(account.tenant_id)) == 5
