@@ -1,0 +1,70 @@
+# Frontends on the AWS server. Live copy: ~/frontends/docker-compose.yml
+# Run from that folder: sudo docker compose up -d
+#
+# Public ports bind to 127.0.0.1 only: Caddy (on the host) is the single
+# entrance. The storefront templates publish no port at all: only the router,
+# on the internal network, can reach them (the router's IP-block flag relies on it).
+#
+# Secrets (EDGE_SECRET, REVALIDATE_SECRET) come from ~/frontends/.env, which is
+# chmod 600 and not in git.
+services:
+  landing:
+    image: softune-landing:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:3060:3060"]
+    environment:
+      # analytics.tsx and the Meta route only fire when this is "production";
+      # it was a Vercel-provided variable, so it has to be set by hand here.
+      VERCEL_ENV: production
+    mem_limit: 700m
+
+  dashboard:
+    image: softune-dashboard:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:3070:3070"]
+    mem_limit: 900m
+
+  # Picks the template for a store's hostname. See storefront-router/router.mjs.
+  router:
+    image: node:22-slim
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "router.mjs"]
+    volumes: ["./storefront-router:/app:ro"]
+    ports: ["127.0.0.1:3080:3080"]
+    environment:
+      PORT: "3080"
+      API_URL: https://api.softunebd.com
+      EDGE_SECRET: ${EDGE_SECRET}
+      TEMPLATES: '{"aurora":"storefront-aurora:3081","bazaar":"storefront-bazaar:3082","fashion-classic":"storefront-fashion-classic:3083"}'
+      # The dashboard's theme editor shows each template in an iframe at one of
+      # these hosts, with ?__site=<the store being edited>.
+      PREVIEW_HOSTS: '{"theme-aurora.softunebd.com":"aurora","theme-bazaar.softunebd.com":"bazaar","theme-fashion-classic.softunebd.com":"fashion-classic"}'
+    depends_on: [storefront-aurora, storefront-bazaar, storefront-fashion-classic]
+    mem_limit: 128m
+
+  storefront-aurora:
+    image: softune-storefront-aurora:latest
+    restart: unless-stopped
+    environment: &storefront-env
+      PORT: "3081"
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET}
+      # Server-side fetches (NEXT_PUBLIC_API_URL is baked in at build time too).
+      API_URL: https://api.softunebd.com
+    mem_limit: 450m
+
+  storefront-bazaar:
+    image: softune-storefront-bazaar:latest
+    restart: unless-stopped
+    environment:
+      <<: *storefront-env
+      PORT: "3082"
+    mem_limit: 450m
+
+  storefront-fashion-classic:
+    image: softune-storefront-fashion-classic:latest
+    restart: unless-stopped
+    environment:
+      <<: *storefront-env
+      PORT: "3083"
+    mem_limit: 450m

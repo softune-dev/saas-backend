@@ -95,6 +95,12 @@ class Settings(BaseSettings):
     # turns the sync off and storefronts fall back to asking this API.
     edge_config_id: str = ""
 
+    # --- AWS storefront edge (app/api/edge.py, deploy/aws/storefront-router) ---
+    # Shared secret the storefront router sends as X-Edge-Secret when it asks
+    # which template serves a host. Blank refuses every request (fail closed):
+    # that endpoint returns each store's IP blocklist.
+    edge_secret: str = ""
+
     # --- media (Cloudinary) ---
     # See app/media.py for how these are used. Left blank-able rather than
     # required: the rest of the API must keep working for anyone who hasn't

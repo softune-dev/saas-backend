@@ -1,0 +1,79 @@
+# Caddy on the AWS Lightsail server (Singapore). Live copy: /etc/caddy/Caddyfile.
+# Activate a change with:
+#   sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+#
+# Caddy gets and renews the HTTPS certificates for the named sites below itself.
+# Every public hostname is proxied by Cloudflare in "Full" SSL mode except
+# analytics and dashboard (DNS only), which Caddy serves directly.
+
+{
+	# Cloudflare sits in front of www, the apex and every *.softunebd.com store.
+	# Without this Caddy would report Cloudflare's address as the visitor's, and
+	# the per-store IP blocklist would compare against the wrong IP. With it,
+	# {client_ip} is the CF-Connecting-IP value, but only when the connection
+	# really came from a Cloudflare address, so nobody can forge it by talking
+	# to us directly. Ranges: https://www.cloudflare.com/ips (rarely change).
+	servers {
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
+	}
+
+	# Custom domains (a merchant's own shop.example.com) get a certificate the
+	# first time someone visits, but only if the API says the domain belongs to
+	# a store. Without this question, anyone could point a domain at us and make
+	# us request certificates until Let's Encrypt blocks the real ones.
+	on_demand_tls {
+		ask https://api.softunebd.com/edge/tls-allowed
+	}
+}
+
+# The canonical site is www (its <link rel=canonical>, og:url and sitemap all
+# say so); the bare domain has always redirected to it. Keep both exactly that
+# way so search rankings and existing links are untouched.
+www.softunebd.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3060
+}
+
+softunebd.com {
+	redir https://www.softunebd.com{uri} permanent
+}
+
+analytics.softunebd.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3100
+}
+
+# The merchant and admin dashboard. The hostname does not change, so the API
+# (CORS), reCAPTCHA domains and saved links keep working; only DNS moved.
+dashboard.softunebd.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3070
+}
+
+# Every store at {subdomain}.softunebd.com, plus the editor-preview hosts
+# (theme-aurora.softunebd.com ...). Named sites above win over this wildcard.
+# One Cloudflare Origin CA certificate covers all of them, so a new store needs
+# no certificate of its own and never touches Let's Encrypt's weekly limit.
+# The key was generated on this server and never leaves it (see README).
+*.softunebd.com {
+	tls /etc/caddy/origin/softunebd.pem /etc/caddy/origin/softunebd.key
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3080 {
+		# Overwrite, never append: a visitor can send their own X-Forwarded-For,
+		# and the router and templates read its first entry as the visitor.
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+# Any other name is a merchant's custom domain. The certificate is requested on
+# first visit, if the `ask` above says the domain is ours.
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3080 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
