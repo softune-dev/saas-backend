@@ -57,3 +57,19 @@ docker build \
 server, paste only the CSR into Cloudflare (SSL/TLS → Origin Server → Create
 Certificate → "Use my private key and CSR"), and save the returned certificate
 as the `.pem`. The private key never leaves the server.
+
+## Deploying
+
+`deploy/aws/deploy.sh` does it from Git Bash on your PC (commit first; it
+ships the last commit, not working files):
+
+```bash
+deploy/aws/deploy.sh landing          # dashboard, aurora, bazaar, fashion-classic
+deploy/aws/deploy.sh frontends        # all five
+deploy/aws/deploy.sh backend          # push to GitHub first; the VPS pulls
+deploy/aws/deploy.sh status           # deployed commit vs your local commit
+```
+
+Frontends are built on the server as `:next`, swapped in as `:latest` with the
+old image kept as `:previous`, and rolled back automatically if the new
+container does not answer. Backend deploys have no automatic rollback.
