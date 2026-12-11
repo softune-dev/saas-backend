@@ -23,6 +23,12 @@ logging.basicConfig(
     level=logging.INFO if settings.debug else logging.WARNING,
     format="%(levelname)-8s %(name)s | %(message)s",
 )
+# httpx logs every request URL at INFO. Gemini takes its API key as a ?key=
+# query parameter, so at INFO the key lands in plaintext in the container logs
+# (and in anything pasted from them). Keep the HTTP clients quiet whatever the
+# app's own level is.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 log = logging.getLogger("app")
 
 
