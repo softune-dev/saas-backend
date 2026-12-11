@@ -173,9 +173,10 @@ async def test_free_signup_doors_then_the_ordinary_ai(account_factory, monkeypat
     # The dashboard counts down to this: the next midnight on the server's clock.
     resets = datetime.fromisoformat(usage["resets_at"])
     assert timedelta(0) < resets - datetime.now(UTC) <= timedelta(hours=24)
-    # The unused sign-up images are for setup only: with no credits, nothing is made.
+    # Free never makes images outside setup: the unused sign-up images don't
+    # carry over, and neither would bought credits.
     late = await account.post("/ai/images/generate", json={**free, "use_onboarding_free": True})
-    assert late.status_code == 402, late.text
+    assert late.status_code == 403, late.text
     assert (await account.get("/ai/images/balance")).json()["onboarding_free_remaining"] == 3
     # ChatGPT is not part of Free.
     async with SessionLocal() as db:

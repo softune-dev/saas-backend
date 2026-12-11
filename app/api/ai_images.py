@@ -257,7 +257,9 @@ async def _ensure_generate_allowed(db: AsyncSession, tenant_id, payload: Generat
     by asking for them (use_onboarding_free). Credits bought earlier don't
     open it, and neither does a finished onboarding."""
     plan = await plan_gate.tenant_plan(db, tenant_id)
-    if plans.has_feature(plan, "ai"):
+    # Free has the AI chat (5 a day) but never images: every picture is real
+    # Gemini money. Credits bought earlier don't open it either.
+    if plan != "free" and plans.has_feature(plan, "ai"):
         return
     if (
         payload.use_onboarding_free
@@ -265,7 +267,13 @@ async def _ensure_generate_allowed(db: AsyncSession, tenant_id, payload: Generat
         and await ai_images.get_onboarding_free_remaining(db, tenant_id) > 0
     ):
         return
+    _deny_free_images(plan)
     plans.ensure_feature(plan, "ai")
+
+
+def _deny_free_images(plan: str) -> None:
+    if plan == "free":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "AI images are included from the Starter plan.")
 
 
 async def _direct_freeform(
@@ -380,7 +388,9 @@ async def edit(payload: EditImageIn, user: CurrentUser, db: DB) -> GeneratedImag
     """
     # Even with credits bought earlier: editing is an AI feature, and the
     # sign-up free images are for /generate only.
-    plans.ensure_feature(await plan_gate.tenant_plan(db, user.tenant_id), "ai")
+    edit_plan = await plan_gate.tenant_plan(db, user.tenant_id)
+    _deny_free_images(edit_plan)
+    plans.ensure_feature(edit_plan, "ai")
     async with ai_log.track(
         "image_edit",
         tenant_id=user.tenant_id,
