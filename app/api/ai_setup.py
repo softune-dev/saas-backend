@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ai_images, ai_log, crud
+from app import ai_images, ai_log, crud, maintenance
 from app import ai_site_setup as setup
 from app.api import ai_images as ai_images_api
 from app.api import commerce, payments, sites
@@ -32,7 +32,7 @@ from app.schemas import (
 )
 from app.security import CurrentUser
 
-router = APIRouter(prefix="/ai/site-setup", tags=["ai-setup"])
+router = APIRouter(prefix="/ai/site-setup", tags=["ai-setup"], dependencies=[Depends(maintenance.ensure_ai_up)])
 DB = Annotated[AsyncSession, Depends(get_db)]
 
 # One setup call at a time per store. Two parallel runs (e.g. the panel closed

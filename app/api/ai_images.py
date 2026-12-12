@@ -18,7 +18,7 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ai_images, ai_log, ai_plan, crud, mailer, media, plan_gate, plans
+from app import maintenance, ai_images, ai_log, ai_plan, crud, mailer, media, plan_gate, plans
 from app.ai_art_director import art_direct
 from app.ai_image_presets import (
     ALWAYS_TEXT_FREE_CATEGORIES,
@@ -43,7 +43,7 @@ from app.schemas import (
 )
 from app.security import CurrentUser
 
-router = APIRouter(prefix="/ai/images", tags=["ai-images"])
+router = APIRouter(prefix="/ai/images", tags=["ai-images"], dependencies=[Depends(maintenance.ensure_ai_up)])
 DB = Annotated[AsyncSession, Depends(get_db)]
 
 

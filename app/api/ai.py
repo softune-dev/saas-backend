@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ai, ai_actions, ai_forms, ai_log, ai_plan, ai_tools, chat_credits, crud, mailer, plan_gate, plans
+from app import maintenance, ai, ai_actions, ai_forms, ai_log, ai_plan, ai_tools, chat_credits, crud, mailer, plan_gate, plans
 from app.config import settings
 from app.db import get_db
 from app.models import PaymentClaim, Site, Tenant, User
@@ -27,7 +27,7 @@ router = APIRouter(prefix="/sites/{site_id}/ai", tags=["ai"])
 # General chat sidebar isn't scoped to one site (it's opened from the global
 # header), so it gets its own top-level router — tenant isolation still
 # holds via CurrentUser, it just never touches a Site row at all.
-chat_router = APIRouter(prefix="/ai/chat", tags=["ai"])
+chat_router = APIRouter(prefix="/ai/chat", tags=["ai"], dependencies=[Depends(maintenance.ensure_ai_up)])
 # Confirm endpoints for the two things the chat assistant can PROPOSE — see
 # app/ai_actions.py's module docstring for why these are separate requests
 # from the chat call itself, gated on the merchant's own click.
@@ -35,7 +35,7 @@ actions_router = APIRouter(
     prefix="/ai/actions", tags=["ai"],
     # Every confirm route is an AI feature, and a card proposed before a
     # downgrade is refused here too: the plan is read when it is confirmed.
-    dependencies=[Depends(plan_gate.require_feature("ai"))],
+    dependencies=[Depends(plan_gate.require_feature("ai")), Depends(maintenance.ensure_ai_up)],
 )
 # Usage/credits display — its own router since, like chat, it's tenant-wide,
 # not scoped to one site.

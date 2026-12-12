@@ -1564,3 +1564,18 @@ class PaySms(Base):
     )
     matched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = _created()
+
+
+class PlatformStatus(Base):
+    """One maintenance switch: 'dashboard' or 'ai'. Two seeded rows, edited
+    from /superadmin. See migrations/093 and app/maintenance.py."""
+
+    __tablename__ = "platform_status"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    message_en: Mapped[str] = mapped_column(Text, default="")
+    message_bn: Mapped[str] = mapped_column(Text, default="")
+    back_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)

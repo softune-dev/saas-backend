@@ -14,12 +14,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ai, ai_agent, ai_agent_undo, ai_log, plans
+from app import ai, ai_agent, ai_agent_undo, ai_log, maintenance, plans
 from app.api.ai import _tenant_plan
 from app.db import get_db
 from app.security import CurrentUser
 
-router = APIRouter(prefix="/ai", tags=["ai-agent"])
+router = APIRouter(prefix="/ai", tags=["ai-agent"], dependencies=[Depends(maintenance.ensure_ai_up)])
 DB = Annotated[AsyncSession, Depends(get_db)]
 
 
