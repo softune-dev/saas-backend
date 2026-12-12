@@ -14,6 +14,8 @@ from app.api import (
     billing,
     commerce,
     shipping,
+    suppliers,
+    investors,
     courier,
     customers,
     events,
@@ -72,6 +74,10 @@ api_router.include_router(media.router, dependencies=_demo_guard)
 api_router.include_router(pages.router, dependencies=_demo_guard)
 api_router.include_router(commerce.router, dependencies=_demo_guard)
 api_router.include_router(shipping.router, dependencies=_demo_guard)
+api_router.include_router(suppliers.public_router)
+api_router.include_router(suppliers.admin_router)
+api_router.include_router(investors.public_router)
+api_router.include_router(investors.admin_router)
 api_router.include_router(customers.router, dependencies=_demo_guard)
 api_router.include_router(manage.router, dependencies=_demo_guard)
 api_router.include_router(events.router, dependencies=_demo_guard)
