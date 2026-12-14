@@ -101,6 +101,8 @@ async def start(payload: TrialStartIn, request: Request, db: DB) -> dict:
             "An account with that email already exists. Try logging in instead.",
         )
 
+    await free_signup.ensure_free_month_unused(db, email=payload.email)
+
     otp = generate_otp()
     signup_token = secrets.token_urlsafe(24)
     await _save_pending(
@@ -236,6 +238,7 @@ async def update_details(payload: TrialDetailsIn, db: DB) -> dict:
     if not pending["email_verified"]:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Verify your email first.")
     await free_signup.ensure_phone_available(db, payload.phone)
+    await free_signup.ensure_free_month_unused(db, phone=payload.phone)
 
     # A code only vouches for the number it was sent to. Typing a different one
     # here must not inherit the old verification.
@@ -331,6 +334,7 @@ async def complete(payload: TrialCompleteIn, db: DB) -> dict:
     # The lock lasts until create_tenant_owner_and_site commits.
     await free_signup.lock_phone(db, pending["phone"])
     await free_signup.ensure_phone_available(db, pending["phone"])
+    await free_signup.ensure_free_month_unused(db, email=pending["email"], phone=pending["phone"])
 
     user, site = await crud.create_tenant_owner_and_site(
         db,

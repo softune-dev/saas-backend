@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import activity, cache, crud, notifications, plan_gate, plans, queue
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Site, TenantOrderMonth
+from app.models import Site, Tenant, TenantOrderMonth
 from app.whatsapp import to_whatsapp_number
 
 log = logging.getLogger(__name__)
@@ -284,4 +284,10 @@ async def storefront_flags(db: AsyncSession, tenant_id: uuid.UUID) -> tuple[dict
     }
     # A store closed on the 31st must not still look closed on the 1st.
     ttl = None if open_now else min(settings.cache_ttl_seconds, _seconds_left_in_month(now))
+    if tenant.plan == "free":
+        ends = (await db.execute(select(Tenant.free_ends_at).where(Tenant.id == tenant_id))).scalar_one_or_none()
+        if ends is not None:
+            # A cached store must not outlive its free month (app/free_month.py).
+            left = max(1, int((ends - now).total_seconds()))
+            ttl = min(ttl or settings.cache_ttl_seconds, left)
     return flags, ttl

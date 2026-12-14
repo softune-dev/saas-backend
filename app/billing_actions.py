@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cache, crud, invoices as invoices_module, plan_lapse, plans, queue
+from app import cache, crud, free_month, invoices as invoices_module, plan_lapse, plans, queue
 from app.db import SessionLocal
 from app.models import Invoice, Site, Tenant
 
@@ -30,6 +30,8 @@ async def refresh_storefronts(tenant_id) -> None:
     would need a rollback, and that expires every row the caller still has to
     read for its confirmation email."""
     try:
+        # A locked dashboard must open the moment the plan changes.
+        await free_month.forget(tenant_id)
         async with SessionLocal() as own:
             sites, _ = await crud.list_scoped(own, Site, tenant_id)
         for site in sites:

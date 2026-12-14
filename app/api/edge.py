@@ -31,9 +31,10 @@ from sqlalchemy import or_, select
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import free_month
 from app.config import settings
 from app.db import get_db
-from app.models import FraudIpBlocklistEntry, Site, Template
+from app.models import FraudIpBlocklistEntry, Site, Template, Tenant
 
 DB = Annotated[AsyncSession, Depends(get_db)]
 
@@ -75,21 +76,27 @@ async def route(
 
     row = (
         await db.execute(
-            select(Site.id, Template.key)
+            select(Site.id, Template.key, Tenant.plan, Tenant.free_ends_at)
             .join(Template, Template.id == Site.template_id)
+            .join(Tenant, Tenant.id == Site.tenant_id)
             .where(_site_match(host), Site.status == "published")
         )
     ).first()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Site not found or not published")
-    site_id, template_key = row
+    site_id, template_key, plan, free_ends_at = row
 
     ips = (
         await db.execute(
             select(FraudIpBlocklistEntry.ip_address).where(FraudIpBlocklistEntry.site_id == site_id)
         )
     ).scalars().all()
-    return {"template": str(template_key), "blocked_ips": [str(ip) for ip in ips]}
+    return {
+        "template": str(template_key),
+        "blocked_ips": [str(ip) for ip in ips],
+        # The router serves a closed page itself, so no template has to change.
+        "locked": free_month.is_locked(plan, free_ends_at),
+    }
 
 
 @router.get("/tls-allowed")

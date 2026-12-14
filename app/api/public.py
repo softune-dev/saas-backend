@@ -29,7 +29,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app import pay_matching
 from app import products as products_module
-from app import ai_images, billing_actions, bkash, captcha, claims, cache, chat_credits, courier_crypto, crud, events, fraud, invoices as invoices_module, mailer, nagad, notifications, order_limit, plan_gate, plans, queue, recaptcha, sslcommerz, steadfast
+from app import ai_images, billing_actions, bkash, captcha, claims, cache, chat_credits, courier_crypto, crud, events, fraud, free_month, invoices as invoices_module, mailer, nagad, notifications, order_limit, plan_gate, plans, queue, recaptcha, sslcommerz, steadfast
 from app.ratelimit import _client_ip, rate_limit
 from app.config import settings
 from app.db import get_db
@@ -97,12 +97,17 @@ def _variant_snapshot_text(combo: dict) -> str:
 
 
 async def _find_published_site(host: str, db: AsyncSession) -> Site:
+    """Every public read and checkout goes through here, so a locked store
+    (app/free_month.py) is as closed to the API as it is to a browser."""
     bare = host.split(".")[0]
     site = (
         await db.execute(
-            select(Site).where(
+            select(Site)
+            .join(Tenant, Tenant.id == Site.tenant_id)
+            .where(
                 or_(Site.custom_domain == host, Site.subdomain == bare),
                 Site.status == "published",
+                free_month.open_condition(),
             )
         )
     ).scalar_one_or_none()

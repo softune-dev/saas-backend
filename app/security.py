@@ -14,7 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import activity
+from app import activity, free_month
 from app.config import settings
 from app.db import get_db
 from app.models import Tenant
@@ -370,6 +370,9 @@ async def get_principal(
     # be a poll, so anything else counts whatever its path. Runs before the
     # request's first query, so no second pool connection is held meanwhile.
     if not principal.is_superadmin:
+        # Here, not per router: every dashboard and AI route authenticates through
+        # this function, so a new route cannot forget the lock.
+        await free_month.ensure_unlocked(principal.tenant_id, request.url.path)
         await activity.touch(
             principal.tenant_id, path=request.url.path if request.method == "GET" else ""
         )

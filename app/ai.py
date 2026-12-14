@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import ai_log, ai_tools, cache, invoices as invoices_module
 from app.config import settings
-from app import plans
+from app import free_month, plans
 from app.plans import get_plan
 
 log = logging.getLogger(__name__)
@@ -585,10 +585,11 @@ NOT know.
   Connecting ChatGPT needs a paid plan.
 - After the month's {free.orders_per_month} orders on Free, checkout switches to ordering by
   WhatsApp until the next calendar month.
-- Free is free as long as the account is active, NEVER say "free forever": a
-  Free account with no activity for {plans.FREE_INACTIVE_DAYS} days is deleted after warning emails
-  ({plans.FORMER_PAID_INACTIVE_DAYS} days if it has paid before). Logging in, using the dashboard,
-  editing a product or receiving an order counts as activity.
+- Free lasts ONE MONTH ({free_month.FREE_MONTH.days} days from sign-up), NEVER say "free forever".
+  After it the store is locked: customers see a closed page and the dashboard
+  only shows payment. A store still unpaid {free_month.LOCK_PERIOD.days} days later is permanently
+  deleted ({free_month.PAID_LOCK_PERIOD.days} days if it has paid before), after warning emails. The same
+  email or mobile number does not get a second free month.
 - When an account or store is deleted, the store, orders, customer records and
   uploaded files are removed. Softune keeps the owner's contact details and the
   store setup (settings, pages, categories, products); the merchant can ask
@@ -597,11 +598,10 @@ NOT know.
   Softune Pay. The official bKash, Nagad and SSLCommerz connections, with the
   merchant's own accounts, are locked on Free; Starter, Growth and Business all
   have the same ones.
-- There is no free trial.
+- The free month is the only trial: no paid plan can be tried for free.
 - Paid plans, total price per period: {prices}.
-- A paid plan that is not renewed moves to Free: extra data is kept and locked,
-  the 10 best-selling products stay visible, and a custom domain keeps working
-  for 30 more days.
+- A paid plan that is not renewed has 7 days of grace, then the store is locked
+  as above. Nothing is deleted for {free_month.PAID_LOCK_PERIOD.days} days, and paying opens everything again.
 - Paying: Softune never charges automatically and holds no card. The
   merchant sends the money by bKash, Nagad or bank transfer, then submits the
   Transaction ID (TrxID) on the Billing page, and Softune confirms it.

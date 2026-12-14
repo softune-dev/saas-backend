@@ -1368,6 +1368,8 @@ class SuperAdminTenantOut(ORMModel):
     courier_providers: list[str]
     # Only meaningful when plan == "trial" — null for every other plan.
     trial_expires_at: datetime | None
+    # When the free month ends; only read while plan == "free".
+    free_ends_at: datetime | None
     # Only meaningful for a paid plan — null for trial/demo. See
     # app/api/superadmin.py's confirm_plan_renewal for how this advances.
     plan_renews_at: datetime | None
@@ -1455,9 +1457,19 @@ class SuperAdminUserUpdate(BaseModel):
     new_password: str | None = Field(default=None, min_length=8, max_length=72)
 
 
+class FreeMonthOut(BaseModel):
+    # All null/false for a paid, demo or staff account.
+    free_ends_at: datetime | None
+    locked: bool
+    delete_on: datetime | None
+    payment_pending: bool
+
+
 class SuperAdminTenantUpdate(BaseModel):
     plan: TenantPlan | None = None
     status: TenantStatus | None = None
+    # Extends (or ends) a free month. Null removes the deadline.
+    free_ends_at: datetime | None = None
 
 
 class GrantImageCreditsIn(BaseModel):

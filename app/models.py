@@ -124,6 +124,11 @@ class Tenant(Base, TimestampMixin):
     plan_deletion_warned_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # When the free month ends (migrations/096, app/free_month.py). Only read
+    # while plan == "free"; NULL means no deadline.
+    free_ends_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Real purchasable balance for AI image generation (app/ai_images.py) —
     # deliberately separate from the daily-reset text-chat counter
     # (ai_per_day in app/plans.py, Redis-only, no column at all). Every change also
@@ -1112,26 +1117,11 @@ class DeletedAccount(Base):
     deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class TenantInactivity(Base):
-    """The inactivity warnings sent to one Free account (migrations/090,
-    app/inactivity.py). `warned_for` is the last_active_at they belong to."""
+class TenantFreeMonthWarning(Base):
+    """The warning emails sent to one Free store (migrations/096,
+    app/free_month_sweep.py). `warned_for` is the free_ends_at they belong to."""
 
-    __tablename__ = "tenant_inactivity"
-
-    tenant_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True
-    )
-    stage: Mapped[int] = mapped_column(SmallInteger)
-    warned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    warned_for: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class TenantUnactivated(Base):
-    """The warnings sent to one Free account that never added a product
-    (migrations/092, app/unactivated.py). `warned_for` is the last_active_at
-    they belong to."""
-
-    __tablename__ = "tenant_unactivated"
+    __tablename__ = "tenant_free_month_warnings"
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True

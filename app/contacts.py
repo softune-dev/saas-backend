@@ -38,7 +38,7 @@ TEST_EMAIL_DOMAIN = "@softune-test-fixtures.dev"
 
 async def paid_before(db: AsyncSession, tenant_ids: list[uuid.UUID]) -> set[uuid.UUID]:
     """Which of these tenants show any sign of ever having paid. Generous on
-    purpose: the inactivity job gives such an account its longer period."""
+    purpose: app/free_month_sweep.py gives such an account its longer period."""
     sources = (
         select(Invoice.tenant_id).where(Invoice.tenant_id.in_(tenant_ids), Invoice.amount_cents > 0),
         select(PaymentClaim.tenant_id).where(PaymentClaim.tenant_id.in_(tenant_ids), PaymentClaim.status == "verified"),

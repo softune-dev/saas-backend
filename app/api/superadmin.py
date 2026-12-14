@@ -27,7 +27,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import account_archive, contact_checks
+from app import account_archive, contact_checks, free_month
 from app import ai_images, audit, billing_actions, cache, contacts as contacts_module, chat_credits as chat_credits_module, crud, invoices as invoices_module, mailer, media, plan_lapse, plans, queue
 from app.config import settings
 from app.db import get_db
@@ -237,6 +237,7 @@ def _tenant_out(tenant: Tenant, aggregates: dict, sites: list[SuperAdminSiteOut]
         "id": tenant.id, "slug": tenant.slug, "name": tenant.name, "plan": tenant.plan,
         "status": tenant.status, "created_at": tenant.created_at, "business": tenant.business,
         "trial_expires_at": tenant.trial_expires_at,
+        "free_ends_at": tenant.free_ends_at,
         "plan_renews_at": tenant.plan_renews_at,
         "ai_image_credits": tenant.ai_image_credits,
         "chat_credits": tenant.chat_credits,
@@ -335,6 +336,9 @@ async def update_tenant(
         tenant.plan_months = 1
         # Starts the custom domain's grace period, as an automatic lapse does.
         tenant.plan_lapsed_at = datetime.now(UTC) if old_plan in plans.PAID_PLANS else None
+        # Moved by hand, so not a lapse: they get a month unless a date was sent.
+        if "free_ends_at" not in payload.model_fields_set:
+            tenant.free_ends_at = datetime.now(UTC) + free_month.FREE_MONTH
         # Otherwise login stays blocked for a payment nobody owes any more.
         # A manual suspension is left alone.
         if tenant.status == "payment_overdue":
@@ -387,7 +391,7 @@ async def update_tenant(
         await crud.save(db, invoice)
         await queue.publish(queue.JOB_GENERATE_INVOICE_PDF, {"invoice_id": str(invoice.id)})
 
-    if plan_changed:
+    if plan_changed or "free_ends_at" in payload.model_fields_set:
         await billing_actions.refresh_storefronts(tenant.id)
 
     aggregates = (await _tenant_aggregates(db, [tenant.id]))[tenant.id]
@@ -545,7 +549,9 @@ async def delete_tenant(tenant_id: uuid.UUID, admin: SuperAdminUser, db: DB) -> 
     # the database's own cascade instead of the ORM's.
     tenant_name, tenant_plan = tenant.name, tenant.plan
     # In the same transaction as the DELETE: no deletion without its record.
-    await account_archive.archive(db, tenant_id, "admin")
+    # A locked store removed by hand has had its free month all the same.
+    used = free_month.is_locked(tenant.plan, tenant.free_ends_at)
+    await account_archive.archive(db, tenant_id, "free_expired" if used else "admin")
     await db.execute(text("DELETE FROM tenants WHERE id = :id"), {"id": tenant_id})
     await db.commit()
     await audit.record(

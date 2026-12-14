@@ -509,7 +509,7 @@ def welcome_email(recipient_name: str | None = None) -> tuple[str, str, str]:
         ("Theme editor", "Colors, fonts, and sections — live preview, no code."),
         ("Payments that Bangladesh uses", "Cash on Delivery, manual bKash, Nagad and Rocket, and Softune Pay."),
         ("Courier, connected", "Steadfast, with your own merchant account."),
-        ("Free, no card", "10 products and 50 orders a month. Free as long as you're active."),
+        ("One month free, no card", "10 products and 50 orders. After the month, choose a plan to stay open."),
     ]
     rows_html = "".join(
         f'<tr>'
@@ -528,7 +528,7 @@ def welcome_email(recipient_name: str | None = None) -> tuple[str, str, str]:
     <p style="margin:0 0 8px 0;font-size:14px;color:{INK};">{greeting}</p>
     <h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;font-weight:400;color:{INK};">Your store is live</h1>
     <p style="margin:0 0 24px 0;font-size:15px;line-height:1.55;color:{MUTED};">
-      You are on the Free plan. Open the dashboard, add a product, and make the store yours.
+      Your first month is free. Open the dashboard, add a product, and make the store yours.
     </p>
     {_btn(DASHBOARD, "Open dashboard")}
   </td>
@@ -540,10 +540,10 @@ def welcome_email(recipient_name: str | None = None) -> tuple[str, str, str]:
   </td>
 </tr>
 """
-    html_body = _shell("Your Softune store is ready — Free plan, no card", body_html)
+    html_body = _shell("Your Softune store is ready: one month free, no card", body_html)
     text_body = (
         f"{greeting_text}\n\n"
-        "Your store is live on the Free plan — no credit card.\n\n"
+        "Your store is live. The first month is free, no credit card.\n\n"
         f"Open dashboard: {DASHBOARD}\n\n"
         f"{rows_text}\n\n"
         "Questions? Reply to this email.\n\n"
@@ -713,8 +713,8 @@ def plan_payment_due_email(
     billing_url = f"{DASHBOARD}/settings/billing"
     days = f"{grace_days} day{'s' if grace_days != 1 else ''}"
     consequence = (
-        f"but your store moves to the Free plan in {days} if we don't hear from you. "
-        "Nothing is deleted."
+        f"but your store closes to customers in {days} if we don't hear from you. A store "
+        "that stays unpaid for 30 days after that is deleted. We email you first."
         if to_free
         # Must match worker.PLAN_DELETION_GRACE_DAYS: this email once promised that
         # nothing is ever deleted, while the sweep deletes an abandoned account.
@@ -804,49 +804,38 @@ def plan_access_paused_email(
 
 
 def plan_lapsed_email(
-    recipient_name: str | None, plan_name: str, products_shown: int, domain_days: int,
+    recipient_name: str | None, plan_name: str, lock_days: int,
 ) -> tuple[str, str, str]:
-    """Sent when an unpaid plan drops to Free (app/plan_lapse.py). The store is
-    still running and nothing was deleted, so this says exactly what changed and
-    that paying brings everything back."""
+    """Sent when an unpaid plan ends (app/plan_lapse.py): the store is locked
+    from now (app/free_month.py), and nothing is deleted for `lock_days`."""
     greeting = f"Hi {html.escape(recipient_name)}," if recipient_name else "Hi,"
     greeting_text = f"Hi {recipient_name}," if recipient_name else "Hi,"
-    subject = "Your store is now on the Free plan"
+    subject = "Your store is locked until payment"
     billing_url = f"{DASHBOARD}/settings/billing"
-    facts = [
-        f"Your {products_shown} best selling products stay on your store. The others are kept and hidden.",
-        f"Your custom domain works for {domain_days} more days, then your store uses its SoftuneBD address.",
-        "Customers, fraud protection, AI and other paid features are locked. Their data is kept.",
-    ]
-    rows = "".join(
-        f'<p style="margin:0 0 8px 0;font-size:15px;line-height:1.55;color:{MUTED};">{html.escape(f)}</p>'
-        for f in facts
+    facts = (
+        f"Your {plan_name} plan was not renewed, so your store is closed to customers and your "
+        "dashboard only shows payment."
+    )
+    kept = (
+        f"Everything is kept for {lock_days} days. Pay within that time and it opens again as it was. "
+        "After that the store, products, orders and uploaded files are permanently deleted."
     )
     body_html = f"""\
 <tr>
   <td style="padding:28px 36px 8px 36px;">
     <p style="margin:0 0 8px 0;font-size:14px;color:{INK};">{greeting}</p>
-    <h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;font-weight:400;color:{INK};">Your store is on the Free plan</h1>
-    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.55;color:{MUTED};">
-      Your {html.escape(plan_name)} plan was not renewed, so your store moved to Free. It is
-      still live and nothing was deleted.
-    </p>
-    {rows}
-    <p style="margin:16px 0 24px 0;font-size:15px;line-height:1.55;color:{MUTED};">
-      Pay for a plan any time and everything comes back as it was.
-    </p>
+    <h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;font-weight:400;color:{INK};">Your store is locked</h1>
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.55;color:{MUTED};">{html.escape(facts)}</p>
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.55;color:{MUTED};">{kept}</p>
+    <p style="margin:0 0 24px 0;font-size:15px;line-height:1.55;color:{MUTED};">{_renewal_contact_line()}</p>
     {_btn(billing_url, "Open Billing")}
   </td>
 </tr>
 """
-    html_body = _shell("Your store is now on the Free plan", body_html)
+    html_body = _shell("Your store is locked until payment", body_html)
     text_body = (
-        f"{greeting_text}\n\n"
-        f"Your {plan_name} plan was not renewed, so your store moved to Free. It is still "
-        "live and nothing was deleted.\n\n" + "\n".join(facts) + "\n\n"
-        "Pay for a plan any time and everything comes back as it was.\n\n"
-        f"Billing: {billing_url}\n\n"
-        "Softunebd, softunebd.com"
+        f"{greeting_text}\n\n{facts}\n\n{kept}\n\n{_renewal_contact_line()}\n\n"
+        f"Billing: {billing_url}\n\nSoftunebd, softunebd.com"
     )
     return subject, html_body, text_body
 
@@ -897,103 +886,6 @@ def plan_deletion_warning_email(
         "Softunebd — softunebd.com"
     )
     return subject, html_body, text_body
-
-
-def free_inactivity_warning_email(
-    recipient_name: str | None, *, number: int, idle_days: int, delete_on: str
-) -> tuple[str, str, str]:
-    """One of the three warnings before an unused Free account is deleted
-    (app/inactivity.py). Says plainly what happens, when, and that logging in
-    once is enough."""
-    greeting = f"Hi {html.escape(recipient_name)}," if recipient_name else "Hi,"
-    greeting_text = f"Hi {recipient_name}," if recipient_name else "Hi,"
-    final = number == 3
-    subject = (
-        f"Last warning: your free store will be deleted on {delete_on}"
-        if final
-        else f"Log in to keep your free store (deleted on {delete_on})"
-    )
-    heading = "Your free store is about to be deleted" if final else "Your free store has been quiet"
-    what = (
-        f"Nothing has happened in your store for {idle_days} days. If it stays unused, your store, "
-        f"products, orders and uploaded files will be permanently deleted on {delete_on}. This cannot be undone."
-    )
-    kept = "We keep your account details and your store setup, so you can start again later."
-    keep = "To keep it, just log in to your dashboard before then. That is all it takes."
-
-    body_html = f"""\
-<tr>
-  <td style="padding:28px 36px 8px 36px;">
-    <p style="margin:0 0 8px 0;font-size:14px;color:{INK};">{greeting}</p>
-    <h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;font-weight:400;color:{INK};">{heading}</h1>
-    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.55;color:{MUTED};">{what}</p>
-    <p style="margin:0 0 24px 0;font-size:15px;line-height:1.55;color:{INK};">{keep}</p>
-    {_btn(DASHBOARD, "Log in and keep my store")}
-    <p style="margin:20px 0 0 0;font-size:13px;line-height:1.5;color:{MUTED};">{kept}</p>
-    <p style="margin:20px 0 0 0;font-size:13px;line-height:1.5;color:{MUTED};">
-      The Free plan is free as long as you're active.
-    </p>
-  </td>
-</tr>
-"""
-    html_body = _shell(f"Log in before {delete_on} to keep your store", body_html)
-    text_body = (
-        f"{greeting_text}\n\n{what}\n\n{keep}\n\n{DASHBOARD}\n\n{kept}\n\n"
-        "The Free plan is free as long as you're active.\n\n"
-        "Softune — softunebd.com"
-    )
-    return subject, html_body, text_body
-
-
-def unactivated_warning_email(
-    recipient_name: str | None, *, number: int, delete_on: str
-) -> tuple[str, str, str]:
-    """One of the two warnings before a Free account that never added a product
-    is deleted (app/unactivated.py). Says what to do, by when, and what is lost."""
-    greeting = f"Hi {html.escape(recipient_name)}," if recipient_name else "Hi,"
-    greeting_text = f"Hi {recipient_name}," if recipient_name else "Hi,"
-    final = number == 2
-    subject = (
-        f"Last chance: add a product to keep your store ({delete_on})"
-        if final
-        else f"Add your first product to keep your store (by {delete_on})"
-    )
-    heading = "Your store will be deleted soon" if final else "Your store is waiting for its first product"
-    what = (
-        "You created a store but have not added a product yet. Stores that stay empty are removed to keep "
-        f"the platform fast for everyone. Yours will be deleted on {delete_on}, together with its pages and "
-        "uploaded files. This cannot be undone."
-    )
-    keep = "To keep it, log in and add your first product before then. It takes about a minute."
-    kept = "We keep your name and email, so you can open a new store whenever you like."
-
-    body_html = f"""\
-<tr>
-  <td style="padding:28px 36px 8px 36px;">
-    <p style="margin:0 0 8px 0;font-size:14px;color:{INK};">{greeting}</p>
-    <h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;font-weight:400;color:{INK};">{heading}</h1>
-    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.55;color:{MUTED};">{what}</p>
-    <p style="margin:0 0 24px 0;font-size:15px;line-height:1.55;color:{INK};">{keep}</p>
-    {_btn(DASHBOARD, "Add my first product")}
-    <p style="margin:20px 0 0 0;font-size:13px;line-height:1.5;color:{MUTED};">{kept}</p>
-  </td>
-</tr>
-"""
-    html_body = _shell(f"Add a product before {delete_on} to keep your store", body_html)
-    text_body = f"{greeting_text}\n\n{what}\n\n{keep}\n\n{DASHBOARD}\n\n{kept}\n\nSoftune — softunebd.com"
-    return subject, html_body, text_body
-
-
-def inactivity_run_stopped_email(count: int, limit: int) -> tuple[str, str, str]:
-    """Internal: the inactivity job wanted to delete too many accounts at once
-    and deleted none."""
-    subject = f"Inactivity deletion stopped: {count} accounts at once"
-    text = (
-        f"The inactivity job found {count} Free accounts due for deletion, more than the limit of {limit}.\n"
-        "It deleted none of them. Check tenants.last_active_at and the worker logs before doing anything. "
-        "Set INACTIVITY_DELETION=report on the server to see the list without any action."
-    )
-    return subject, f"<pre style=\"font-family:inherit;white-space:pre-wrap;\">{html.escape(text)}</pre>", text
 
 
 def _format_money(cents: int, currency: str) -> str:

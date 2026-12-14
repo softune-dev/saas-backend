@@ -165,7 +165,7 @@ def test_nothing_expires_or_deletes_a_trial_any_more():
 
 def test_the_dashboard_ai_is_told_about_free_not_a_trial():
     facts = ai._softune_facts()
-    assert "There is no free trial." in facts
+    assert "Free lasts ONE MONTH" in facts
     assert "Free plan: ৳0" in facts and "50 orders a month" in facts
     assert "৳14,388 for 12 months" in facts
     assert "Free trial:" not in facts

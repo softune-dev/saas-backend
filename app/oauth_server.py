@@ -43,7 +43,7 @@ import jwt
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import activity
+from app import activity, free_month
 from app.config import settings
 from app.models import OAuthClient, OAuthCode, OAuthToken, Tenant
 
@@ -111,8 +111,12 @@ def clean_scope(raw: str | None) -> str:
 
 def tenant_allowed(tenant: Tenant | None) -> bool:
     """Same gate as login (app/api/auth.py): suspended and overdue accounts get
-    nothing — and the shared demo account never connects."""
-    return tenant is not None and tenant.status == "active" and tenant.plan != "demo"
+    nothing — nor do stores locked after the free month, and the shared demo
+    account never connects."""
+    return (
+        tenant is not None and tenant.status == "active" and tenant.plan != "demo"
+        and not free_month.is_locked(tenant.plan, tenant.free_ends_at)
+    )
 
 
 # --- client registration (RFC 7591) ------------------------------------------

@@ -6,10 +6,10 @@ order limits. It is matched, not verified by SMS.
 """
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Tenant, User
+from app.models import DeletedAccount, Tenant, User
 
 # Must stay the exact expression of ix_users_phone_last10 (migrations/089), or
 # Postgres will scan the whole users table on every sign-up.
@@ -22,6 +22,34 @@ def phone_key(phone: str | None) -> str:
     anything too short to be a number, which then never matches."""
     digits = "".join(ch for ch in (phone or "") if ch.isascii() and ch.isdigit())
     return digits[-10:] if len(digits) >= 10 else ""
+
+
+# Deleted accounts that had their free month. Accounts removed by the old
+# idle-store rules never did, so they may sign up again.
+_USED_REASONS = ("free_expired", "unpaid")
+# Must stay the expression of ix_deleted_accounts_phone_last10 (migrations/096).
+_DELETED_LAST10 = r"right(regexp_replace(coalesce(deleted_accounts.phone, ''), '\D', '', 'g'), 10)"
+
+
+async def ensure_free_month_unused(db: AsyncSession, *, email: str | None = None, phone: str | None = None) -> None:
+    """409 if a deleted account with this email or number already had its free
+    month: otherwise deleting a store would just hand out another one."""
+    matches = []
+    if email:
+        matches.append(func.lower(DeletedAccount.email) == email.strip().lower())
+    if key := phone_key(phone):
+        matches.append(text(f"{_DELETED_LAST10} = :used_phone").bindparams(used_phone=key))
+    if not matches:
+        return
+    used = await db.execute(
+        select(DeletedAccount.id).where(DeletedAccount.reason.in_(_USED_REASONS), or_(*matches)).limit(1)
+    )
+    if used.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The free month for this email or mobile number has already been used. "
+            "Contact us to open your store on a paid plan.",
+        )
 
 
 async def lock_phone(db: AsyncSession, phone: str | None) -> None:

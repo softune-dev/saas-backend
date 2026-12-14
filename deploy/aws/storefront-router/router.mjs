@@ -28,6 +28,14 @@ export function bareHost(raw) {
   return (raw || "").toLowerCase().split(":")[0].replace(/\.$/, "");
 }
 
+// What a shopper sees when a store's free month has ended. It never says why:
+// that is between us and the merchant.
+export const CLOSED_PAGE = `<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Shop temporarily closed</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;font-family:system-ui,sans-serif;background:#fafafa;color:#18181b;padding:24px}h1{font-size:22px;margin:0 0 8px}p{margin:0;color:#71717a}</style>
+</head><body><main><h1>এই দোকানটি আপাতত বন্ধ</h1><p>This shop is temporarily closed. Please check back later.</p></main></body></html>`;
+
 export function createRouter({
   apiUrl,
   secret,
@@ -61,7 +69,7 @@ export function createRouter({
     if (res.status === 404) return null; // not a published store
     if (!res.ok) throw new Error(`api answered ${res.status}`);
     const body = await res.json();
-    return { template: body.template, blockedIps: new Set((body.blocked_ips || []).map(normalizeIp)) };
+    return { template: body.template, locked: body.locked === true, blockedIps: new Set((body.blocked_ips || []).map(normalizeIp)) };
   }
 
   /** Returns {template, blockedIps}, null (no such store), or throws (can't tell). */
@@ -145,6 +153,16 @@ export function createRouter({
         return plain(res, 502, "This store is temporarily unavailable.");
       }
       if (!route) return plain(res, 404, "This store is not available.");
+      if (route.locked) {
+        // 503 and no-store: search engines treat it as temporary, and nothing
+        // keeps the page once the merchant has paid.
+        res.writeHead(503, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "retry-after": "3600",
+        });
+        return res.end(CLOSED_PAGE);
+      }
       templateKey = route.template;
       // Caddy sets X-Forwarded-For to the real visitor (see deploy/aws/Caddyfile),
       // so the first entry is the visitor, not a proxy.

@@ -21,7 +21,7 @@ import aio_pika
 import httpx
 from sqlalchemy import Delete, Select, Update, delete, func, select, update
 
-from app import account_archive, inactivity, plan_lapse, plans, unactivated
+from app import account_archive, free_month_sweep, plan_lapse, plans
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.models import (
@@ -1165,27 +1165,15 @@ async def plan_deletion_sweep_loop() -> None:
         await asyncio.sleep(PLAN_RENEWAL_SWEEP_INTERVAL_SECONDS)
 
 
-async def inactivity_loop() -> None:
-    """Unused Free accounts: three warnings, then deletion. Does nothing unless
-    INACTIVITY_DELETION is set (app/inactivity.py)."""
-    log.info("inactivity deletion mode: %s", settings.inactivity_deletion)
+async def free_month_loop() -> None:
+    """Stores left unpaid after the free month: warnings, then deletion. Does
+    nothing unless FREE_MONTH_DELETION is set (app/free_month_sweep.py)."""
+    log.info("free month deletion mode: %s", settings.free_month_deletion)
     while True:
         try:
-            await inactivity.run()
+            await free_month_sweep.run()
         except Exception:  # noqa: BLE001 - a failed sweep must not kill the worker
-            log.exception("inactivity sweep failed")
-        await asyncio.sleep(PLAN_RENEWAL_SWEEP_INTERVAL_SECONDS)
-
-
-async def unactivated_loop() -> None:
-    """Free accounts that never added a product: two warnings, then deletion.
-    Does nothing unless UNACTIVATED_DELETION is set (app/unactivated.py)."""
-    log.info("unactivated deletion mode: %s", settings.unactivated_deletion)
-    while True:
-        try:
-            await unactivated.run()
-        except Exception:  # noqa: BLE001 - a failed sweep must not kill the worker
-            log.exception("unactivated sweep failed")
+            log.exception("free month sweep failed")
         await asyncio.sleep(PLAN_RENEWAL_SWEEP_INTERVAL_SECONDS)
 
 
@@ -1239,8 +1227,7 @@ async def main() -> None:
         asyncio.create_task(plan_overdue_sweep_loop())
         asyncio.create_task(plan_deletion_warning_loop())
         asyncio.create_task(plan_deletion_sweep_loop())
-        asyncio.create_task(inactivity_loop())
-        asyncio.create_task(unactivated_loop())
+        asyncio.create_task(free_month_loop())
         await asyncio.Future()  # sleep forever
 
 

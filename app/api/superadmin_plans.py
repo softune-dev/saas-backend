@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import contacts, order_limit, plans, storage_report
 from app.db import get_db
-from app.inactivity import inactive_limit
+from app import free_month
 from app.models import DeletedAccount, PaymentClaim, Product, Site, Tenant, TenantOrderMonth, User
 from app.schemas import ORMModel, Page
 from app.security import SuperAdminUser
@@ -30,7 +30,7 @@ Group = Literal["free", "paid", "internal"]
 
 # "Near a limit" starts at 80% of Free's products or orders.
 NEAR = 0.8
-# "About to be deleted": the last week before an inactive Free store goes.
+# "About to be deleted": the last week before an unpaid Free store goes.
 DELETION_SOON_DAYS = 7
 
 
@@ -64,7 +64,7 @@ class PlanTenantOut(ORMModel):
     # Across the tenant's stores. Null until Cloudinary has been listed once.
     storage_bytes: int | None = None
     storage_limit_bytes: int
-    # Free only: when the inactivity job would delete it if nothing changes.
+    # Free only: when the free month job would delete it if nobody pays.
     # Null for paid, internal, suspended and staff accounts, which it never
     # deletes.
     deletes_at: datetime | None
@@ -75,9 +75,9 @@ class PlanTenantPage(Page[PlanTenantOut]):
 
 
 def _deletes_at(t: Tenant, paid_before: bool, staff: bool) -> datetime | None:
-    if t.plan != "free" or t.status != "active" or staff or t.last_active_at is None:
+    if t.plan != "free" or t.status != "active" or staff or t.free_ends_at is None:
         return None
-    return t.last_active_at + timedelta(days=inactive_limit(paid_before))
+    return free_month.delete_on(t.free_ends_at, paid_before)
 
 
 @router.get("/plan-tenants", response_model=PlanTenantPage)
@@ -111,8 +111,8 @@ async def plan_tenants(
     order = {
         "newest": Tenant.created_at.desc(),
         "last_active": Tenant.last_active_at.desc().nulls_last(),
-        # Oldest activity first: those are the next to go.
-        "deletes_soon": Tenant.last_active_at.asc().nulls_last(),
+        # Earliest end date first: those are the next to go.
+        "deletes_soon": Tenant.free_ends_at.asc().nulls_last(),
     }[sort]
     rows = (
         await db.execute(
@@ -226,17 +226,17 @@ async def plan_overview(admin: SuperAdminUser, db: DB) -> dict:
     ]
 
     # Deleting soon: the same rule the job uses, one week ahead. The shorter
-    # Free period is checked in SQL; a former customer's longer one in Python.
+    # lock period is checked in SQL; a former customer's longer one in Python.
     candidates = (await db.execute(
         select(Tenant).where(
             Tenant.plan == "free", Tenant.status == "active", ~_owner_is_staff(),
-            Tenant.last_active_at <= now - timedelta(days=plans.FREE_INACTIVE_DAYS - DELETION_SOON_DAYS),
-        ).order_by(Tenant.last_active_at).limit(200)
+            Tenant.free_ends_at <= now + timedelta(days=DELETION_SOON_DAYS) - free_month.LOCK_PERIOD,
+        ).order_by(Tenant.free_ends_at).limit(200)
     )).scalars().all()
     paid = await contacts.paid_before(db, [t.id for t in candidates]) if candidates else set()
     soon = []
     for t in candidates:
-        at = t.last_active_at + timedelta(days=inactive_limit(t.id in paid))
+        at = free_month.delete_on(t.free_ends_at, t.id in paid)
         if at - now <= timedelta(days=DELETION_SOON_DAYS):
             soon.append({"id": t.id, "name": t.name, "plan": t.plan, "at": at, "detail": "former customer" if t.id in paid else ""})
     soon = soon[:20]

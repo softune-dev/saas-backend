@@ -27,6 +27,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import free_month
 from app.config import settings
 from app.models import Base
 
@@ -444,6 +445,8 @@ async def create_tenant_owner_and_site(
     # Explicit even though the column defaults to now(): a new account starts
     # "active" at creation (migrations/087).
     tenant.last_active_at = now
+    if plan == "free":
+        tenant.free_ends_at = now + free_month.FREE_MONTH
     db.add(tenant)
     # flush (not commit) sends the INSERT so tenant.id is populated, while the
     # transaction stays open and still rolls back as one unit.

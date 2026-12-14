@@ -293,14 +293,11 @@ class Settings(BaseSettings):
     # and every plan's limits apply. FREE_PLAN_ENABLED=false in the environment
     # puts the old "pause the account" behaviour back.
     free_plan_enabled: bool = True
-    # Deleting unused Free accounts (app/inactivity.py): "off" does nothing,
-    # "report" only logs who would be warned or deleted, "on" sends the warnings
+    # Deleting stores left unpaid after the free month (app/free_month_sweep.py):
+    # "off" does nothing, "report" only logs deadlines, "on" sends the warnings
     # and deletes. Off unless the server says otherwise: a developer's worker
-    # uses the live database.
-    inactivity_deletion: str = "off"
-    # Same three modes for Free accounts that never added a product
-    # (app/unactivated.py): a 7-day rule instead of the 30-day one above.
-    unactivated_deletion: str = "off"
+    # uses the live database. Locking a store does not depend on this.
+    free_month_deletion: str = "off"
     # Which real (plan="demo") tenant's login the public "See a live demo"
     # button mints a token for (app/api/public.py) — a shared, read-only
     # account, decoupled from trial signup entirely. Not a secret: this

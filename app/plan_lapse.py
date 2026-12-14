@@ -1,8 +1,9 @@
 """A paid plan that ends drops to Free, and comes back whole when paid again.
 
-Nothing is deleted. The store keeps running with Free's limits: the best
-selling products stay on it and the others are kept but hidden, and a custom
-domain keeps working for a while before the store returns to its subdomain.
+The store is locked from that moment (app/free_month.py): paying opens it, and
+app/free_month_sweep.py deletes it only if it stays unpaid. Free's limits are
+applied too, so a store given more time by hand runs within them: the best
+selling products stay on it and the others are kept but hidden.
 
 The automatic drop only happens once FREE_PLAN_ENABLED is on (app/worker.py).
 Until then an unpaid account is paused as before. The functions here are also
@@ -22,7 +23,7 @@ from sqlalchemy import Select, Update, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app import cache, crud, plans, queue
+from app import cache, crud, free_month, plans, queue
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Order, OrderItem, Product, Site, Tenant
@@ -66,6 +67,9 @@ def lapse_stmt(tenant_id: uuid.UUID, cutoff: datetime) -> Update:
             plan_overdue_since=None,
             plan_deletion_warned_at=None,
             plan_lapsed_at=func.now(),
+            # No new free month after a paid plan: the store locks now
+            # (app/free_month.py), and has longer before deletion.
+            free_ends_at=func.now(),
         )
         .returning(Tenant.id)
         .execution_options(synchronize_session=False)
@@ -256,13 +260,13 @@ async def lapse_overdue(cutoff: datetime) -> None:
                         tenant_id=tenant_id,
                         site_id=site.id,
                         type="plan_lapsed",
-                        title="Your store is now on the Free plan",
-                        body=f"Your {name} plan was not renewed. Everything is kept. Upgrade to bring it all back.",
+                        title="Your store is locked until payment",
+                        body=f"Your {name} plan was not renewed. Pay to open your store again.",
                         link="/settings/billing",
                     )
                 if owner is not None:
                     subject, html_body, text_body = mailer.plan_lapsed_email(
-                        owner.full_name, name, plans.get_plan("free").products, DOMAIN_GRACE.days
+                        owner.full_name, name, free_month.PAID_LOCK_PERIOD.days
                     )
                     await mailer.send_email(owner.email, subject, html_body, text_body)
         # Before the commit nothing happened and the next sweep retries. After

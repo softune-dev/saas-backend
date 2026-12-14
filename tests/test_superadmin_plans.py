@@ -31,7 +31,7 @@ async def test_free_row_shows_usage_and_deletion_date(account_factory):
     tid = uuid.UUID(acct.tenant_id)
     active = datetime.now(UTC) - timedelta(days=10)
     async with SessionLocal() as db:
-        await db.execute(update(Tenant).where(Tenant.id == tid).values(last_active_at=active))
+        await db.execute(update(Tenant).where(Tenant.id == tid).values(free_ends_at=active))
         for i in range(8):
             db.add(Product(tenant_id=tid, site_id=uuid.UUID(acct.site_id), name=f"P{i}", slug=f"p-{i}", currency="BDT"))
         db.add(TenantOrderMonth(tenant_id=tid, month=order_limit.current_month(), orders=41, blocked=2))
@@ -43,7 +43,7 @@ async def test_free_row_shows_usage_and_deletion_date(account_factory):
     row = out["items"][0]
     assert (row["products"], row["product_limit"]) == (8, 10)
     assert (row["orders_this_month"], row["order_limit"], row["blocked_this_month"]) == (41, 50, 2)
-    assert row["deletes_at"] == active + timedelta(days=plans.FREE_INACTIVE_DAYS)
+    assert row["deletes_at"] == active + timedelta(days=7)
     assert set(out["counts"]) == {"free", "paid", "internal"}
 
     async with SessionLocal() as db:

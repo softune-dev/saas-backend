@@ -10,15 +10,37 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import crud, invoices as invoices_module, mailer, plans
+from app import contacts, crud, free_month, invoices as invoices_module, mailer, plans
 from app.config import settings
 from app.db import get_db
 from app.models import Invoice, PaymentClaim, Site, Tenant, User
-from app.schemas import InvoiceOut, ManualPaymentSubmit, Page
+from app.schemas import FreeMonthOut, InvoiceOut, ManualPaymentSubmit, Page
 from app.security import CurrentUser
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 DB = Annotated[AsyncSession, Depends(get_db)]
+
+
+@router.get("/free-month", response_model=FreeMonthOut)
+async def free_month_status(user: CurrentUser, db: DB) -> dict:
+    """What the dashboard needs to show the countdown or the lock screen. Open
+    to locked stores (app/free_month.py's LOCKED_ALLOWED)."""
+    tenant = (await db.execute(select(Tenant).where(Tenant.id == user.tenant_id))).scalar_one()
+    ends = tenant.free_ends_at if tenant.plan == "free" else None
+    pending = (
+        await db.execute(
+            select(PaymentClaim.id)
+            .where(PaymentClaim.tenant_id == user.tenant_id, PaymentClaim.status == "pending")
+            .limit(1)
+        )
+    ).first()
+    paid = bool(await contacts.paid_before(db, [user.tenant_id])) if ends else False
+    return {
+        "free_ends_at": ends,
+        "locked": free_month.is_locked(tenant.plan, ends) and not user.is_superadmin,
+        "delete_on": free_month.delete_on(ends, paid) if ends else None,
+        "payment_pending": pending is not None,
+    }
 
 
 @router.get("/invoices", response_model=Page[InvoiceOut])

@@ -112,6 +112,15 @@ test("an unknown store is a 404, and that answer is cached briefly too", async (
   assert.equal(apiHits.length, 1);
 });
 
+test("a locked store shows the closed page and never reaches its template", async () => {
+  stores["shop.softunebd.com"] = { template: "aurora", blocked_ips: [], locked: true };
+  const res = await get("shop.softunebd.com", { path: "/shop/item" });
+  assert.equal(res.status, 503);
+  assert.equal(res.headers["cache-control"], "no-store");
+  assert.match(res.body, /temporarily closed/);
+  assert.equal((await get("mart.softunebd.com")).status, 200);
+});
+
 test("flags a blocked visitor IP for the template, and not other visitors", async () => {
   const blocked = (await get("shop.softunebd.com", { headers: { "x-forwarded-for": "203.0.113.9" } })).json();
   assert.equal(blocked.headers["x-edge-blocked"], "1");
