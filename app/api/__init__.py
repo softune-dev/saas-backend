@@ -34,6 +34,7 @@ from app.api import (
     manage,
     pay,
     public,
+    public_track,
     push,
     sites,
     superadmin,
@@ -94,6 +95,7 @@ api_router.include_router(help_desk.router, dependencies=_demo_guard)
 api_router.include_router(notifications.router, dependencies=_demo_guard)
 api_router.include_router(push.router, dependencies=_demo_guard)
 api_router.include_router(public.router)
+api_router.include_router(public_track.router)
 # Called by our own storefront edge, not tenants; guarded by its own shared secret.
 api_router.include_router(edge.router)
 api_router.include_router(assistant_public.router)
