@@ -137,7 +137,7 @@
     ".chan:hover{box-shadow:inset 0 0 0 1px var(--a)}",
     ".chan .t{flex:1;min-width:0}.chan b{display:block;font-size:14.5px}.chan small{display:block;color:#6B7280;font-size:12.5px}",
     ".chan .tile{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;flex:none}.tile img{width:24px;height:24px;object-fit:contain}",
-    "@media (max-width:520px){.root{bottom:12px}.root.right{right:12px}.root.left{left:12px}.panel{width:calc(100vw - 24px);height:min(78dvh,calc(100dvh - 96px))}.launch .lt{display:none}.launch{padding:0 8px;width:56px;justify-content:center}}",
+    "@media (max-width:520px){.root{bottom:calc(var(--sf-bottom-nav,0px) + 12px)}.root.right{right:12px}.root.left{left:12px}.panel{width:calc(100vw - 24px);height:min(78dvh,calc(100dvh - 96px - var(--sf-bottom-nav,0px)))}.launch .lt{display:none}.launch{padding:0 8px;width:56px;justify-content:center}}",
     "@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}",
   ].join("\n");
 
