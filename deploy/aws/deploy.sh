@@ -89,7 +89,10 @@ deploy_frontend() {
   on_aws "rsync -a --delete --exclude=.build-args --exclude=.deployed-sha --exclude=node_modules --exclude=.next ~/$DIR.incoming/ ~/$DIR/ && rm -rf ~/$DIR.incoming && echo $sha > ~/$DIR/.deployed-sha"
 
   echo "-- building (a few minutes)"
-  on_aws bash -s -- "$DIR" "$IMAGE" "$ARGS" "$FILTER" <<'REMOTE' || { echo; die "build failed; nothing was swapped. Log: ~/deploy-$DIR.log on the server"; }
+  # ssh re-joins its arguments into one remote command line, so the storefront
+  # filter's ( ) | characters must be shell-escaped (printf %q) or the remote
+  # shell chokes on them before the build even starts.
+  on_aws bash -s -- "$DIR" "$IMAGE" "$ARGS" "$(printf '%q' "$FILTER")" <<'REMOTE' || { echo; die "build failed; nothing was swapped. Log: ~/deploy-$DIR.log on the server"; }
 set -e
 dir="$1"; image="$2"; argsfile="$3"; filter="$4"
 if [ -n "$filter" ]; then lines=$(grep -E "$filter" ~/"$argsfile"); else lines=$(cat ~/"$argsfile"); fi
